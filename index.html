@@ -4299,8 +4299,8 @@ window.HGEDeviceControl = (() => {
             const uiModeTitle = document.getElementById('uiModeTitle');
             const uiModeDesc = document.getElementById('uiModeDesc');
             if (sourceTitle) sourceTitle.textContent = window.HGE_DATA_MODE === 'mock' ? '資料來源：離線預覽資料' : '資料來源：Firebase 即時資料';
-            if (sourceDesc) sourceDesc.textContent = window.HGE_DATA_MODE === 'mock' ? '目前預覽器或環境無法載入外部資源，因此改用本機示範資料。' : '目前已連接正式資料來源，可使用即時同步。';
-            if (uiModeTitle) uiModeTitle.textContent = `畫面模式：${window.HGE_DATA_MODE === 'mock' ? '預覽備援模式' : '正式連線模式'}`;
+            if (sourceDesc) sourceDesc.textContent = window.HGE_DATA_MODE === 'mock' ? '目前預覽器或環境無法載入外部資源，因此改用本機示範資料。' : '使用公司正式資料，連線狀態請看下方同步提示。';
+            if (uiModeTitle) uiModeTitle.textContent = `畫面模式：${window.HGE_DATA_MODE === 'mock' ? '預覽備援模式' : '正式資料模式'}`;
             if (uiModeDesc) uiModeDesc.textContent = modeText ? `目前系統狀態：${modeText}。` : '正在檢查系統狀態。';
         };
 
@@ -4344,13 +4344,15 @@ window.HGEDeviceControl = (() => {
 
             const count = Object.values(employees).filter(emp => isActiveEmployee(emp)).length;
             setSystemBadges({
-                modeText: source === 'mock' ? '離線示範：非正式人事資料' : source === 'stream' ? '已連上即時同步' : '已載入資料（備援模式）',
+                modeText: source === 'mock' ? '離線示範：非正式人事資料' : source === 'stream' ? '已連上即時同步' : source === 'initial' ? '已載入資料，等待即時同步' : '已載入資料（備援模式）',
                 modeClass: source === 'stream' ? 'status-pill-online' : source === 'mock' ? 'status-pill-warn' : 'status-pill-sync',
                 dataText: count ? `已讀取 ${count} 位在職同仁` : '尚未讀到在職同仁資料',
                 dataClass: count ? 'status-pill-online' : 'status-pill-warn'
             });
         };
 
+        // A slower one-off read must not replace a live snapshot, even on failure.
+        let rootStreamReady = false, rootStreamFailed = false;
         let bootstrapPromise = null;
         const bootstrapRootData = async (reason = 'initial') => {
             if (bootstrapPromise) return bootstrapPromise;
@@ -4367,15 +4369,17 @@ window.HGEDeviceControl = (() => {
                     // SDK get avoids a second anonymous REST request and uses the same Rules
                     // context as the live realtime listener. This read is advisory only.
                     const snapshot = await get(ref(db));
+                    if (rootStreamReady) return;
                     if (!snapshot.exists()) throw new Error('Firebase 尚無可讀取的假勤資料');
                     const data = snapshot.val() || {};
-                    applyRootData(data, 'bootstrap');
+                    applyRootData(data, rootStreamFailed || reason === 'retry' ? 'bootstrap' : 'initial');
                     return data;
                 } finally {
                     clearTimeout(timer);
                     bootstrapPromise = null;
                 }
             })().catch(error => {
+                if (rootStreamReady) return;
                 window.HGEReadiness.snapshotError();
                 const status = document.getElementById('loginStatusMsg');
                 if (status) { status.classList.remove('hidden'); status.textContent = `資料讀取失敗：${error.message}。請重新整理；若急需打卡，請先通知主管保留實際時間。`; }
@@ -4486,9 +4490,13 @@ window.HGEDeviceControl = (() => {
             bootstrapRootData('initial').catch(() => {});
             onValue(ref(db), (snapshot) => {
                 const data = snapshot.val() || {};
+                rootStreamReady = true;
+                rootStreamFailed = false;
                 applyRootData(data, window.HGE_DATA_MODE === 'mock' ? 'mock' : 'stream');
                 if (access && access.admin === true) schedulePublicSync(data, 'admin');
             }, (error) => {
+                rootStreamReady = false;
+                rootStreamFailed = true;
                 const status = document.getElementById('loginStatusMsg');
                 if (status) { status.classList.remove('hidden'); status.textContent = `即時同步失敗：${error.message}。系統將嘗試改用備援讀取模式。`; }
                 setSystemBadges({ modeText: '即時同步中斷', modeClass: 'status-pill-warn', dataText: '改用備援讀取模式', dataClass: 'status-pill-warn' });
