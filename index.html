@@ -4367,10 +4367,16 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
  const nav=document.getElementById('hrQuickNav'),admin=document.getElementById('adminView');
  let session=null, button=null, message=null, item=null,topButton=null;
  const good=x=>!!x&&x.active===true&&x.admin===true&&!x.mock;
+ // Older HR records may lack employmentStatus. The ERP still has to independently
+ // verify an active CEO, and the authenticated HR login must match its own exact record.
+ const eligible=(a,r)=>!!(good(a)&&a.empKey&&String(a.empId??'').trim()&&r&&String(r.id)===String(a.empId)&&
+   (r.loginDisabled===undefined||r.loginDisabled===false)&&r.archived!==true&&r.isActive!==false&&
+   (r.employmentStatus==='active'||(r.employmentStatus===undefined&&
+    typeof a.account==='string'&&a.account.trim()&&a.employee&&r.name===a.employee)));
  const live=()=>{
    try{
      const u=auth()?.currentUser, ac=window.HGEAccess;
-     if(!session||!ready()||!good(ac)||u?.uid!==session.uid||window.HGE_DATA_MODE!=='firebase'||session.empKey!==(ac.empKey||'')||session.empId!==String(ac.empId??''))return null;
+     if(!session||!ready()||!good(ac)||u?.uid!==session.uid||window.HGE_DATA_MODE!=='firebase'||session.empKey!==(ac.empKey||'')||session.empId!==String(ac.empId??'')||session.account!==ac.account||session.employee!==ac.employee)return null;
      return u
    }catch{return null}
  };
@@ -4402,11 +4408,10 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
    try{
     const u=auth()?.currentUser,a=u&&data?.access?.[u.uid],b=window.HGEAccess;
     if(source!=='stream'||!u?.uid||!good(a)||!good(b)||(a.empKey||'')!==(b.empKey||'')||String(a.empId??'')!==String(b.empId??''))return clear();
-    if(a.empKey||a.empId!=null){
-       const r=a.empKey&&data?.employees?.[a.empKey];
-       if(!r||r.employmentStatus!=='active'||r.loginDisabled===true||!String(a.empId??'').trim()||String(r.id)!==String(a.empId)||Object.values(data.employees).filter(x=>String(x?.id)===String(a.empId)).length!==1)return clear()
-    }
-    session={uid:u.uid,empId:String(a.empId??''),empKey:a.empKey||''};paint();
+    const r=a.empKey&&data?.employees?.[a.empKey];
+    if(!eligible(a,r)||a.account!==b.account||a.employee!==b.employee||
+       Object.values(data.employees).filter(x=>String(x?.id)===String(a.empId)).length!==1)return clear();
+    session={uid:u.uid,empId:String(a.empId),empKey:a.empKey,account:a.account,employee:a.employee,record:r};paint();
     if(active())people?.accept(data,source)
    }catch{clear()}
  }
@@ -4416,8 +4421,8 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
     window.HGEAuthGate.then(()=>auth()?.onAuthStateChanged?.(u=>{if(!u||session&&session.uid!==u.uid)clear()})).catch(clear);
     setInterval(()=>{if(session)paint()},1300)
  }
- return {accept,clear,active}
-})(()=>hgAuth,()=>rootStreamReady&&!rootStreamFailed,(function installPeopleReview(createPanel, makeRows, auth, roster, ready, currentDate) {
+ return {accept,clear,active,verifiedOwnerRecord:r=>active()&&r===session.record&&eligible(window.HGEAccess,r)}
+})(()=>hgAuth,()=>rootStreamReady&&!rootStreamFailed,(function installPeopleReview(createPanel, makeRows, auth, roster, ready, currentDate, verifyOwnerRecord) {
   const admin = document.getElementById('adminView');
   const nav = document.getElementById('hrQuickNav');
   let entry, frame, panel, session, timer, fingerprint;
@@ -4441,7 +4446,7 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
         String(access.empId ?? '') !== session.empId || !admin || !nav || !admin.contains(nav) ||
         admin.classList.contains('hidden-section') || window.HGEDeviceControl?.isAdmin?.() !== true) return false;
     const self = roster()?.[session.empKey];
-    return self?.employmentStatus === 'active' && (self.loginDisabled === undefined || self.loginDisabled === false) &&
+    return (self?.employmentStatus === 'active' || (self && self.employmentStatus === undefined && verifyOwnerRecord?.(self) === true)) && (self.loginDisabled === undefined || self.loginDisabled === false) &&
       String(self.id ?? '') === session.empId &&
       Object.values(roster()).filter(x => String(x?.id ?? '') === session.empId).length === 1;
   }
@@ -4807,7 +4812,7 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
       x.loginDisabled !== undefined && x.loginDisabled !== false ? '登入已停用或狀態待核，請先核對人事紀錄。' : '';
     return { label, join:joinOf(x), block };
   });
-},()=>hgAuth,()=>employees,()=>rootStreamReady&&!rootStreamFailed&&budget22.active(),()=>todayTaipei()));
+},()=>hgAuth,()=>employees,()=>rootStreamReady&&!rootStreamFailed&&budget22.active(),()=>todayTaipei(),r=>budget22.verifiedOwnerRecord(r)));
         const setSystemBadges = ({ modeText, modeClass, dataClass, source } = {}) => {
             if(modeClass==='status-pill-warn')budget22.clear();
             const notice = document.getElementById('staffNotice');
