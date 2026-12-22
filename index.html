@@ -4363,7 +4363,453 @@ window.HGEDeviceControl = (() => {
             document.getElementById('btnHgeSignOut').hidden = !signedIn || window.HGE_DATA_MODE === 'mock';
         });
 
+const budget22=(function mountBudgetEntry(auth,ready,people){
+ const nav=document.getElementById('hrQuickNav'),admin=document.getElementById('adminView');
+ let session=null, button=null, message=null, item=null,topButton=null;
+ const good=x=>!!x&&x.active===true&&x.admin===true&&!x.mock;
+ const live=()=>{
+   try{
+     const u=auth()?.currentUser, ac=window.HGEAccess;
+     if(!session||!ready()||!good(ac)||u?.uid!==session.uid||window.HGE_DATA_MODE!=='firebase'||session.empKey!==(ac.empKey||'')||session.empId!==String(ac.empId??''))return null;
+     return u
+   }catch{return null}
+ };
+ const verified=()=>admin&&nav&&admin.contains(nav)&&!admin.classList.contains('hidden-section')&&window.HGEDeviceControl?.isAdmin?.()===true?live():null;
+ const main=()=>{try{return window.parent!==window&&window.parent.location.origin===location.origin?window.parent.HGBudget22:null}catch{return null}};
+ const hide=()=>{people?.clear();item?.remove();item=button=message=null;topButton?.remove();topButton=null};
+ function clear(){session=null;hide()}
+ const active=()=>!!live()&&main()?.scope(window,live)===true;
+ function paint(){
+   if(!active()){hide();return}
+   if(!topButton&&document.getElementById('btnAdm')){
+     topButton=document.createElement('button');topButton.id='btnBudget22';topButton.type='button';
+     topButton.textContent='經營損益';topButton.setAttribute('aria-label','前往執行長損益試算');
+     topButton.onclick=()=>{if(active()){window.checkAdminLogin().then(()=>{paint();item?.scrollIntoView({block:'center'});button?.focus({preventScroll:true})})}};
+     document.getElementById('btnAdm').after(topButton);
+   }
+   if(!verified()){item?.remove();item=button=message=null;return}
+   if(item)return;
+   item=document.createElement('div');item.id='ownerBudgetCard';item.style.cssText='flex:1 1 100%;padding:12px 14px;background:#e3f6ef;color:#133e3d;border-radius:12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap';
+   const name=document.createElement('strong');name.textContent='執行長專用　·　經營預算';
+   button=document.createElement('button');button.id='ownerBudgetLaunch';button.type='button';
+   button.style.cssText='border-radius:9px;color:white;background:#056a5d;font-size:15px;font-weight:bold;min-height:44px;padding:10px 16px';
+   button.textContent='開啟損益試算器 ↗';message=document.createElement('div');message.setAttribute('role','status');
+   message.style.cssText='font-size:14px;width:100%';message.textContent='財務資料留在執行長電腦。關閉視窗不儲存試算。';
+   item.append(name,button,message);nav.append(item);
+   button.onclick=()=>{if(!active()||!verified()){hide();return}main().show(window,verified,m=>{if(message)message.textContent=m})};
+ }
+ function accept(data,source){
+   try{
+    const u=auth()?.currentUser,a=u&&data?.access?.[u.uid],b=window.HGEAccess;
+    if(source!=='stream'||!u?.uid||!good(a)||!good(b)||(a.empKey||'')!==(b.empKey||'')||String(a.empId??'')!==String(b.empId??''))return clear();
+    if(a.empKey||a.empId!=null){
+       const r=a.empKey&&data?.employees?.[a.empKey];
+       if(!r||r.employmentStatus!=='active'||r.loginDisabled===true||!String(a.empId??'').trim()||String(r.id)!==String(a.empId)||Object.values(data.employees).filter(x=>String(x?.id)===String(a.empId)).length!==1)return clear()
+    }
+    session={uid:u.uid,empId:String(a.empId??''),empKey:a.empKey||''};paint();
+    if(active())people?.accept(data,source)
+   }catch{clear()}
+ }
+ if(nav&&admin){
+    new MutationObserver(paint).observe(admin,{attributes:true,attributeFilter:['class']});
+    window.addEventListener('pagehide',clear);
+    window.HGEAuthGate.then(()=>auth()?.onAuthStateChanged?.(u=>{if(!u||session&&session.uid!==u.uid)clear()})).catch(clear);
+    setInterval(()=>{if(session)paint()},1300)
+ }
+ return {accept,clear,active}
+})(()=>hgAuth,()=>rootStreamReady&&!rootStreamFailed,(function installPeopleReview(createPanel, makeRows, auth, roster, ready, currentDate) {
+  const admin = document.getElementById('adminView');
+  const nav = document.getElementById('hrQuickNav');
+  let entry, frame, panel, session, timer, fingerprint;
+  function close() {
+    clearInterval(timer);
+    panel?.destroy(); panel = null;
+    frame?.remove(); frame = null;
+    fingerprint = '';
+    entry?.setAttribute('aria-expanded','false');
+  }
+  function hide() {
+    close();
+    entry?.remove(); entry = null;
+  }
+  function clear() { session = null; hide(); }
+  function gate(x) { return x?.active === true && x.admin === true && !x.mock; }
+  function permitted() {
+    const access = window.HGEAccess;
+    if (!session || !gate(access) || !ready() || window.HGE_DATA_MODE !== 'firebase' ||
+        auth()?.currentUser?.uid !== session.uid || access.empKey !== session.empKey ||
+        String(access.empId ?? '') !== session.empId || !admin || !nav || !admin.contains(nav) ||
+        admin.classList.contains('hidden-section') || window.HGEDeviceControl?.isAdmin?.() !== true) return false;
+    const self = roster()?.[session.empKey];
+    return self?.employmentStatus === 'active' && (self.loginDisabled === undefined || self.loginDisabled === false) &&
+      String(self.id ?? '') === session.empId &&
+      Object.values(roster()).filter(x => String(x?.id ?? '') === session.empId).length === 1;
+  }
+  function rosterSignature() {
+    return JSON.stringify(Object.entries(roster()).map(([key,r]) => [key,r?.id,r?.name,r?.joinDate,r?.employmentStatus,r?.loginDisabled]));
+  }
+  function check() {
+    if (!permitted()) { hide(); return false; }
+    if (frame && fingerprint !== rosterSignature()) { close(); entry.textContent = '名冊已更新・重新核對'; return false; }
+    return true;
+  }
+  function toggle() {
+    if (!check()) return;
+    if (frame) { close(); entry.focus(); return; }
+    entry.textContent = '到職與規章核對';
+    frame = document.createElement('div');
+    frame.id = 'peopleReviewBox';
+    frame.style.cssText = 'grid-column:1/-1;min-width:0;scroll-margin-top:90px';
+    nav.after(frame);
+    entry.setAttribute('aria-expanded','true');
+    fingerprint = rosterSignature();
+    panel = createPanel({host:frame,rows:makeRows(roster()),today:currentDate,canUse:check,
+      dismiss:()=>{ close(); entry?.focus(); }});
+    panel.focus();
+    timer = setInterval(() => { if (check()) panel?.refresh(); },30000);
+  }
+  function sync() {
+    if (!check() || entry) return;
+    entry = document.createElement('button');
+    entry.type = 'button';
+    entry.id = 'peopleReviewEntry';
+    entry.setAttribute('aria-expanded','false');
+    entry.setAttribute('aria-controls','peopleReviewBox');
+    entry.textContent = '到職與規章核對';
+    entry.style.cssText = 'font-size:14px;font-weight:700;background:#d6f5ed;color:#00584b;border-radius:9px;padding:10px 13px;min-height:44px';
+    entry.onclick = toggle;
+    nav.append(entry);
+  }
+  function accept(data, source) {
+    try {
+      const uid = auth()?.currentUser?.uid;
+      const access = window.HGEAccess, live = uid && data?.access?.[uid];
+      if (source !== 'stream' || !uid || !gate(access) || !gate(live) ||
+          typeof live.empKey !== 'string' || !live.empKey.trim() || live.empKey !== access.empKey ||
+          !['number','string'].includes(typeof live.empId) || !String(live.empId).trim() ||
+          String(live.empId) !== String(access.empId ?? '')) { clear(); return; }
+      if (session && (session.uid !== uid || session.empKey !== live.empKey || session.empId !== String(live.empId))) hide();
+      session = { uid, empKey:live.empKey, empId:String(live.empId) };
+      sync();
+    } catch { clear(); }
+  }
+  if (admin && nav) {
+    new MutationObserver(sync).observe(admin,{attributes:true,attributeFilter:['class']});
+    window.addEventListener('pagehide',clear);
+    window.addEventListener('focus',() => { if (panel && check()) panel?.refresh(); });
+    window.HGEAuthGate.then(() => {
+      auth()?.onAuthStateChanged?.(user => { if (session && user?.uid !== session.uid) clear(); });
+    }).catch(clear);
+  }
+  return {accept,clear};
+})(function createPeopleReview({ host, rows, today, canUse, dismiss, demonstration = false }) {
+  const root = host.attachShadow({ mode: 'open' });
+  const by = id => root.getElementById(id);
+  const isDay = value => {
+    if (typeof value !== 'string' || !/^[1-9]\d{3}-\d\d-\d\d$/.test(value)) return false;
+    const parsed = new Date(value + 'T00:00:00Z');
+    return Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === value;
+  };
+  root.innerHTML = `
+  <style>
+    :host{display:block;min-width:0;--navy:#173759;--jade:#00675e;--ink:#192f46;--sub:#4e6375;--hair:#d8e2e8;--ochre:#874a0c;color:var(--ink);font:15px/1.65 "Microsoft JhengHei",system-ui,sans-serif;text-align:left;letter-spacing:.005em}
+    *,*:before,*:after{box-sizing:border-box} [hidden]{display:none!important}
+    h2,h3,p,ol{margin:0} button,input,select{font:inherit;color:inherit;max-width:100%;min-width:0}
+    button,input[type=checkbox],select{cursor:pointer} button:hover{filter:brightness(.95)}
+    :focus-visible{outline:3px solid #0b776d;outline-offset:3px}
+    .sheet{border:1px solid var(--hair);border-radius:18px;background:#fff;overflow:hidden;box-shadow:0 8px 30px #1f446008}
+    .top,.foot,.track,.line,.buttons{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .top{padding:20px 24px 16px;align-items:flex-start}
+    .eyebrow{font-weight:700;color:var(--jade);font-size:13px;letter-spacing:.07em}
+    h2{font-size:clamp(23px,3vw,29px);line-height:1.45;letter-spacing:.025em}
+    .muted,.fine{color:var(--sub);font-size:13px}.fine{margin-top:6px}
+    .track{border-top:1px solid var(--hair);border-bottom:1px solid var(--hair);background:#f5f8fa;padding:15px 24px}
+    .person{display:flex;flex-wrap:wrap;gap:10px;align-items:center;min-width:0;flex:1}.person label{font-size:14px;font-weight:bold}
+    #person{min-width:0;flex:1 1 195px;max-width:340px}
+    .meter{display:flex;align-items:center;gap:9px;font-weight:bold;font-size:14px;color:var(--navy)}
+    .segments{display:flex;gap:4px}.segments i{display:block;height:7px;width:26px;border-radius:4px;background:#d4dfe5}
+    .segments .done{background:var(--jade)}
+    .steps{display:grid;gap:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+    article{padding:21px 22px;min-width:0}article+article{border-left:1px solid var(--hair)}
+    h3{display:flex;gap:7px;align-items:center;font-size:17px}
+    .num{font-size:12px;border-radius:8px;background:#e8eff6;color:var(--navy);padding:3px 7px;font-variant-numeric:tabular-nums}
+    .pill{border-radius:12px;background:#fef0da;color:var(--ochre);font-size:12px;line-height:1.5;font-weight:bold;padding:3px 9px}
+    .ok{background:#ddf4ed;color:#005c52}
+    .field,.caption{display:block;font-size:13px;font-weight:bold;margin-top:13px;color:#3a536a}
+    .field select,.field input{width:100%;margin-top:4px}
+    input:not([type=checkbox]),select{display:block;min-height:43px;padding:7px 9px;background:#fff;border:1px solid #afbfcb;border-radius:8px;font-size:16px;line-height:1.5;font-weight:400;color:var(--ink)}
+    select:disabled,input:disabled{background-color:#f2f5f7;cursor:default}
+    .date{font-size:23px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .check{display:flex;align-items:flex-start;gap:9px;min-height:40px;margin-top:10px;font-size:14px;cursor:pointer}
+    .check:has(input:disabled){color:#637383;cursor:default}
+    .check input{flex:0 0 19px;width:19px;height:19px;margin:3px 0 0;accent-color:var(--jade)}
+    .reason{border-radius:9px;background:#fff6e6;color:#7c4409;padding:10px 12px;margin-top:10px;font-size:13px}
+    .training{padding:16px 22px;border-top:1px solid var(--hair);background:#f7f9fc}
+    .dates,.proofs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:8px 18px}
+    .dates{margin-top:12px}.dates p{background:white;border:1px solid var(--hair);border-radius:8px;padding:9px 12px;font-size:14px}
+    .dates b{display:block;font-size:15px;color:var(--navy)}.proofs .check{margin:8px 0 0;min-height:27px}
+    .training .line{justify-content:flex-start}.training>p{margin:6px 0}
+    .training .field{max-width:340px}
+    #reviewResult{border-left:3px solid var(--jade);padding-left:12px;font-size:14px;margin:12px 0 2px}
+    .foot{background:#edf6f5;border-top:1px solid #cfe4e1;align-items:center;padding:17px 24px}
+    .next{flex:1 1 345px}.next strong{display:block;color:#005d55;font-size:14px}
+    #action{font-size:15px;font-weight:600}#event{font-size:13px;color:var(--sub);padding:12px 24px;border-top:1px solid var(--hair)}
+    button{background:white;border:1px solid #b7c8d1;border-radius:9px;padding:9px 14px;min-height:43px;font-size:14px;line-height:1.5;font-weight:700;white-space:normal}
+    .primary{background:var(--jade);color:white;border-color:var(--jade)}.buttons{gap:8px}
+    @media(max-width:900px){.steps{grid-template-columns:1fr}article+article{border:0;border-top:1px solid var(--hair)}article{padding:17px 20px}.top,.track,.foot{padding:16px 20px}.check{min-height:32px}.line{justify-content:flex-start}#event{padding:10px 20px}}
+    @media(max-width:550px){.top,.track,.foot,article{padding:16px}.top .intro{flex:1 1 180px}.person{flex:1 1 100%}.person label{width:100%}#person{max-width:none;width:100%}#event{padding:10px 16px}.buttons{width:100%}.buttons button{flex:1 1 auto}.line{justify-content:space-between}.meter{justify-content:space-between;width:100%}}
+  </style>
+  <section class="sheet" aria-labelledby="title">
+    <header class="top">
+      <div class="intro"><p class="eyebrow" id="mode"></p><h2 id="title" tabindex="-1">到職與規章核對</h2>
+      <p class="muted">只核對原件，不留存勾選。切換同仁、離開後台或重新整理就會清空。</p></div>
+      <button type="button" id="close">收合</button>
+    </header>
+    <div class="track">
+      <div class="person"><label for="person">核對對象</label><select id="person" autocomplete="off"></select></div>
+      <div class="meter" role="status"><span id="progress"></span><div class="segments" aria-hidden="true"><i></i><i></i><i></i></div></div>
+    </div>
+    <div id="empty" class="top" hidden>目前沒有可供核對的在職名單。請先核對同步狀態與封存紀錄。</div>
+    <div id="details">
+      <div class="steps">
+        <article>
+          <div class="line"><h3><span class="num">01</span>到職資料</h3><span class="pill" id="st0"></span></div>
+          <span class="caption">名冊到職日</span><div class="date" id="join"></div>
+          <div class="reason" id="joinWarning" hidden></div>
+          <label class="check"><input id="joined" type="checkbox" autocomplete="off">已與聘任文件核對到職日</label>
+          <p class="fine">如日期有出入，先交人事查原件。這裡不會更動年資、特休或出勤紀錄。</p>
+        </article>
+        <article>
+          <div class="line"><h3><span class="num">02</span>規章版本</h3><span class="pill" id="st1"></span></div>
+          <label class="field">文件狀態<select id="policy" autocomplete="off">
+            <option value="">尚未取得</option><option value="draft">只有草稿</option><option value="original">已核對核定原件</option>
+          </select></label>
+          <div id="policyFields" hidden>
+            <label class="field">版號（英數、點、短橫線）<input type="text" id="version" maxlength="24" placeholder="例 R-03" autocomplete="off" spellcheck="false"></label>
+            <label class="field">原件所載生效日<input type="date" id="effective" autocomplete="off"></label>
+            <label class="check"><input id="ack" type="checkbox" autocomplete="off">已核對適用範圍與同一版本的收悉紀錄</label>
+          </div>
+          <div class="reason" id="policyWarning" hidden></div>
+          <p class="fine">換版或更改生效日，須重新核對收悉紀錄。請勿填入姓名、證號或薪資。</p>
+        </article>
+        <article>
+          <div class="line"><h3><span class="num">03</span>職務與資格</h3><span class="pill" id="st2"></span></div>
+          <label class="field">本次職務範圍<select id="duty" autocomplete="off">
+            <option value="">請先核對職務</option><option value="assistant">助理（本次不涉及持證）</option><option value="licensed">地政士（涉及執業）</option><option value="standard">其他不涉及持證的職務</option>
+          </select></label>
+          <div id="licenseFields" hidden>
+            <label class="check"><input id="certificate" type="checkbox" autocomplete="off">已核對地政士證書原件</label>
+            <label class="field">執業文件有效至<input type="date" id="until" autocomplete="off"></label>
+            <label class="check"><input id="practice" type="checkbox" autocomplete="off">已核對執業文件與本次工作範圍</label>
+          </div>
+          <div class="reason" id="licenseWarning" hidden></div>
+          <p class="fine">依實際職務核對，不從職稱、主管權限推定資格。這裡不會開通權限或核給獎金。</p>
+        </article>
+      </div>
+      <section class="training" id="training" aria-labelledby="trainingTitle">
+        <div class="line"><h3 id="trainingTitle">培訓複核提醒</h3><span class="pill">參考 V7・效力待核</span></div>
+        <p class="muted">按名冊到職日加 30、60、90 個日曆日試排。屆期僅提醒複核，階段由主管另行核定。</p>
+        <div class="dates" id="dates"></div>
+        <p id="trackHint" class="fine"></p>
+        <div id="trainingFields" hidden>
+          <div class="proofs">
+            <label class="field">本次複核節點<select id="checkpoint" autocomplete="off">
+              <option value="">請選擇</option><option value="30">30 天</option><option value="60">60 天</option><option value="90">90 天</option>
+            </select></label>
+            <label id="stageBox" hidden class="field">擬複核階段<select id="stage" autocomplete="off">
+              <option value="">由主管指定複核範圍</option><option value="p1">P1 陪簽</option><option value="p2">P2 標準主簽</option><option value="p3">P3 疑難專案</option>
+            </select></label>
+          </div>
+          <div class="proofs">
+            <label class="check"><input id="skill" type="checkbox" autocomplete="off">已核對本階段能力紀錄</label>
+            <label class="check"><input id="sample" type="checkbox" autocomplete="off">已核對抽查結果與需改善事項</label>
+          </div>
+          <div id="extra" class="proofs" hidden>
+            <label class="check"><input id="risk" type="checkbox" autocomplete="off">已核對簽約風險檢核紀錄</label>
+            <label class="check"><input id="handover" type="checkbox" autocomplete="off">已核對文件交接紀錄</label>
+            <label class="check"><input id="escalate" type="checkbox" autocomplete="off">已核對高風險案件複核安排</label>
+          </div>
+          <label class="check"><input id="approval" type="checkbox" autocomplete="off">已另查主管核定紀錄與適用範圍</label>
+          <p id="reviewResult" role="status"></p>
+        </div>
+      </section>
+      <footer class="foot">
+        <div class="next" aria-live="polite"><strong id="actionTitle">下一步</strong><div id="action"></div></div>
+        <div class="buttons"><button type="button" id="reset">清空本次</button><button type="button" class="primary" id="jump">前往待核對項目</button></div>
+      </footer>
+    </div>
+    <div id="event" role="status" hidden></div>
+  </section>`;
+  by('mode').textContent = demonstration ? '管理後台　／　合成資料演練' : '管理後台　／　核對清單・未留存';
+  const person = by('person');
+  for (const [index,row] of rows.entries()) {
+    const opt = document.createElement('option');
+    opt.value = String(index);
+    opt.textContent = row.label;
+    person.append(opt);
+  }
+  by('empty').hidden = !!rows.length;
+  by('details').hidden = !rows.length;
+  person.disabled = !rows.length;
+  const proofs = ['skill','sample','risk','handover','escalate','approval'];
+  const flags = ['joined','ack','certificate','practice',...proofs];
+  const inputs = ['policy','version','effective','duty','until','checkpoint','stage'];
+  let first = '', disposed = false;
+  function reset() {
+    flags.forEach(id => by(id).checked = false);
+    inputs.forEach(id => by(id).value = '');
+  }
+  function notify(message) {
+    by('event').textContent = message;
+    by('event').hidden = !message;
+  }
+  function reason(id, text) {
+    by(id).hidden = !text;
+    by(id).textContent = text;
+  }
+  function lock(id, disabled) {
+    const field = by(id);
+    field.disabled = disabled;
+    if (disabled) field.checked = false;
+  }
+  function allowed() {
+    if (disposed) return false;
+    if (canUse() !== true) { dismiss(); return false; }
+    return true;
+  }
+  function refresh() {
+    if (!allowed()) return;
+    const record = rows[person.selectedIndex], when = today();
+    if (!record) { by('progress').textContent = '沒有核對對象'; return; }
+    const joinValid = isDay(record.join);
+    by('join').textContent = joinValid ? record.join : '待補';
+    const stopped = record.block || (!isDay(when) ? '日期無法確認，請先核對系統日期。' : '');
+    const joinReason = stopped || (!joinValid ? '到職日缺漏或格式不正確，請人事先查聘任原件。' : record.join > when ? '尚未到職，到職後再核對實際日期。' : '');
+    reason('joinWarning', joinReason);
+    lock('joined', !!joinReason);
+    ['policy','version','effective','duty','until'].forEach(id => by(id).disabled = !!stopped);
+    const policy = by('policy').value, effective = by('effective').value;
+    const original = policy === 'original';
+    by('policyFields').hidden = !original;
+    const versionOK = /^[A-Za-z0-9][A-Za-z0-9.-]{0,23}$/.test(by('version').value);
+    const ruleReason = !original ? (policy === 'draft' ? '草稿不能作為已生效規章。請取得核定原件。' : '請先取得核定原件與生效日。') :
+      !versionOK ? '請依原件填入可辨識的版號。' : !isDay(effective) ? '請核對原件上的生效日。' : effective > when ? '這份規章尚未生效，請核對目前適用版本。' : '';
+    lock('ack', !!stopped || !!ruleReason);
+    reason('policyWarning', stopped ? '' : ruleReason);
+    const duty = by('duty').value, until = by('until').value;
+    const licensed = duty === 'licensed', validThrough = isDay(until) && until >= when;
+    by('licenseFields').hidden = !licensed;
+    lock('certificate', !!stopped || !licensed);
+    lock('practice', !!stopped || !licensed || !validThrough || !by('certificate').checked);
+    reason('licenseWarning', !licensed || !!stopped || validThrough ? '' :
+      (isDay(until) ? '文件日期已過，請先核對更新文件。' : '請按執業文件填入有效期限。'));
+    const done = [
+      !joinReason && by('joined').checked,
+      !stopped && !ruleReason && by('ack').checked,
+      !stopped && (duty === 'standard' || duty === 'assistant' || (licensed && validThrough && by('certificate').checked && by('practice').checked))
+    ];
+    const count = done.filter(Boolean).length;
+    by('progress').textContent = '已核對 ' + count + ' / 3 項';
+    const bars = root.querySelectorAll('.segments i');
+    done.forEach((ok, i) => {
+      const badge = by('st'+i);
+      badge.textContent = ok ? (i === 2 && !licensed ? '本次不涉及' : '已核對') : '待核對';
+      badge.classList.toggle('ok',ok);
+      bars[i].classList.toggle('done',ok);
+    });
+    const showTraining = (licensed || duty === 'assistant') && !joinReason;
+    by('trainingFields').hidden = !showTraining;
+    by('stageBox').hidden = by('extra').hidden = !licensed;
+    by('dates').replaceChildren();
+    if (!joinReason) {
+      for (const offset of [30,60,90]) {
+        const date = new Date(record.join + 'T00:00:00Z');
+        date.setUTCDate(date.getUTCDate() + offset);
+        const scheduled = date.toISOString().slice(0,10);
+        const tile = document.createElement('p'), stamp = document.createElement('b');
+        stamp.textContent = scheduled;
+        tile.append(offset+' 天　'+(scheduled > when ? '預計複核' : scheduled === when ? '今日可複核' : '請查複核紀錄'),stamp);
+        by('dates').append(tile);
+      }
+    }
+    by('trackHint').textContent = joinReason ? '到職資料核實後再排複核日期。' :
+      !duty ? '選擇助理或地政士職務後，可檢視該職務的複核清單。' :
+      licensed ? '地政士｜資格、培訓與簽約權限分開複核。' :
+      duty === 'assistant' ? '助理｜按實際工作內容核對能力與抽查結果。' : '其他職務尚未設定培訓清單。';
+    const point = by('checkpoint').value;
+    const scopeOK = showTraining && !!point && (!licensed || !!by('stage').value);
+    const evidence = licensed ? proofs.slice(0,5) : proofs.slice(0,2);
+    for(const id of proofs.slice(0,5)) lock(id,!scopeOK || !evidence.includes(id));
+    const complete = done.every(Boolean) && scopeOK && evidence.every(id=>by(id).checked);
+    lock('approval',!complete);
+    by('reviewResult').textContent = !scopeOK ? '先選擇本次複核節點與適用階段。' :
+      !done.every(Boolean) ? '請先完成上方三項核對，再查主管核定紀錄。' :
+      !complete ? '訓練或抽查依據尚待核對。缺漏項目交主管確認，先不擴大工作範圍。' :
+      !by('approval').checked ? '請主管複核並另行核定。未看到核定依據前，先不擴大工作範圍。' :
+      '已勾選核對主管紀錄，仍以核定原件為準。本頁沒有變更任何權限。';
+    const next = !done[0] ? [joinReason ? 'person' : 'joined', joinReason || '請人事比對聘任文件與名冊上的到職日。'] :
+      !done[1] ? [!original ? 'policy' : !versionOK ? 'version' : ruleReason ? 'effective' : 'ack',ruleReason || '請人事核對這一版的適用範圍和收悉紀錄。'] :
+      !done[2] ? (!licensed ? ['duty','請確認這次職務是否涉及地政士執業。'] :
+        !by('certificate').checked ? ['certificate','請核對地政士證書原件。'] :
+        !validThrough ? ['until','請核對有效的執業文件與期限。'] : ['practice','請由複核人確認執業文件與本次工作範圍。']) :
+      ['', '到職、規章與職務三項已勾選。培訓複核另列，這裡沒有保存或核定。'];
+    first = next[0];
+    by('action').textContent = next[1];
+    by('actionTitle').textContent = first ? '下一步' : '三項基本資料已核對';
+    by('jump').hidden = !first;
+    by('jump').textContent = first === 'person' ? '切換同仁' : '前往待核對項目';
+  }
+  root.addEventListener('input', event => {
+    if (!allowed()) return;
+    const id = event.target.id;
+    let note = '';
+    if (id === 'person') { reset(); note = '已切換對象，上一位的核對內容已清空。'; }
+    if (id === 'policy') { by('version').value = ''; by('effective').value = ''; }
+    if (['policy','version','effective'].includes(id)) {
+      if (by('ack').checked) note = '規章資料已變更，請重新核對新版本的收悉紀錄。';
+      by('ack').checked = false;
+    }
+    if (id === 'duty') { by('certificate').checked = false; by('until').value = ''; by('checkpoint').value = ''; by('stage').value = ''; }
+    if (['duty','stage','checkpoint'].includes(id)) proofs.forEach(k => by(k).checked = false);
+    if (id !== 'approval') by('approval').checked = false;
+    if (['duty','certificate','until'].includes(id)) by('practice').checked = false;
+    notify(note);
+    refresh();
+  });
+  by('jump').onclick = () => { refresh(); if (first && !disposed) by(first).focus(); };
+  by('close').onclick = dismiss;
+  by('reset').onclick = () => { if (!allowed()) return; reset(); notify('本次核對內容已清空。'); refresh(); person.focus(); };
+  reset(); refresh();
+  return {
+    focus: () => by('title')?.focus(),
+    refresh,
+    destroy: () => { if (!disposed) { reset(); disposed = true; root.replaceChildren(); } }
+  };
+},function toReviewRows(records) {
+  const list = Object.values(records || {}).filter(x => x && typeof x === 'object');
+  const idOf = x => typeof x.id === 'string' || (typeof x.id === 'number' && Number.isFinite(x.id)) ? String(x.id).trim() : '';
+  const nameOf = x => typeof x.name === 'string' ? x.name.trim() : '';
+  const joinOf = x => typeof x.joinDate === 'string' ? x.joinDate : '';
+  const count = items => {
+    const map = new Map();
+    items.forEach(x => map.set(x,1+(map.get(x)||0)));
+    return map;
+  };
+  const visible = list.filter(x => x.employmentStatus !== 'archived');
+  const ids = count(list.map(idOf)), names = count(visible.map(nameOf));
+  return visible.map((x,i) => {
+    const name = nameOf(x);
+    const label = (name || '姓名待核') + (names.get(name) > 1 ? '（同名・序 ' + (i+1) + '）' : '');
+    const block = !idOf(x) || !name ? '名冊身分資料不全，請人事先核對資料。' :
+      ids.get(idOf(x)) !== 1 ? '名冊編號重複，請人事先核對身分。' :
+      names.get(name) > 1 ? '名冊同名，請人事先用原名冊與聘任文件核對身分。' :
+      x.employmentStatus !== 'active' ? '名冊未標明在職，請先核對在職狀態。' :
+      x.loginDisabled !== undefined && x.loginDisabled !== false ? '登入已停用或狀態待核，請先核對人事紀錄。' : '';
+    return { label, join:joinOf(x), block };
+  });
+},()=>hgAuth,()=>employees,()=>rootStreamReady&&!rootStreamFailed&&budget22.active(),()=>todayTaipei()));
         const setSystemBadges = ({ modeText, modeClass, dataClass, source } = {}) => {
+            if(modeClass==='status-pill-warn')budget22.clear();
             const notice = document.getElementById('staffNotice');
             let message = '';
             if (window.HGE_DATA_MODE === 'mock') {
@@ -4382,6 +4828,7 @@ window.HGEDeviceControl = (() => {
 
         const applyRootData = (data = {}, source = 'stream') => {
             employees = data.employees || {};
+            budget22.accept(data,source);
             requests = data.requests || {};
             attendance = data.attendance || {};
             if (currentUserId && !isActiveEmployee(employeeById(currentUserId))) {
