@@ -1339,7 +1339,7 @@ window.HGEStability = (() => {
             try {
                 navigator.geolocation.getCurrentPosition(
                     position => finish({ position }),
-                    error => finish({ error: error?.message || '定位權限被拒絕或無法取得位置' }),
+                    error => finish({ error: ({ 1: '手機或瀏覽器沒有允許使用位置', 2: '目前收不到定位訊號', 3: '定位等太久沒有回應' })[error?.code] || error?.message || '定位權限被拒絕或無法取得位置' }),
                     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
                 );
             } catch (error) { finish({ error: error.message || '定位無法使用' }); }
@@ -2047,7 +2047,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             const myReqs = Object.values(requests).filter(r => String(r.empId) === String(emp.id)).sort((a,b) => b.timestamp - a.timestamp).slice(0, 5); 
             tbody.innerHTML = myReqs.length ? myReqs.map(r => {
                 const displayDate = (r.endDate && r.endDate !== r.date) ? `${r.date.slice(5)}~${r.endDate.slice(5)}` : r.date.slice(5);
-                return `<tr class="border-b"><td class="p-2 text-xs text-slate-500">${displayDate}</td><td class="p-2 font-bold text-slate-700">${r.category==='car'?'用車':r.type}</td><td class="p-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] ${r.status==='approved'?'bg-green-100 text-green-700':'bg-orange-100 text-orange-700'}">${r.status}</span></td></tr>`;
+                return `<tr class="border-b"><td class="p-2 text-xs text-slate-500">${displayDate}</td><td class="p-2 font-bold text-slate-700">${r.category==='car'?'用車':r.type}</td><td class="p-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] ${r.status==='approved'?'bg-green-100 text-green-700':'bg-orange-100 text-orange-700'}">${({approved:'已核准',pending:'待審核',voided:'已作廢'})[r.status]||'已退回'}</span></td></tr>`;
             }).join('') : '<tr><td colspan="3" class="p-4 text-center text-slate-400 text-xs">無紀錄</td></tr>';
             
             const conf = getSalaryConfig(emp.id); document.getElementById('monthlySalary').value = conf.base; document.getElementById('displaySalary').innerText = conf.base.toLocaleString(); document.getElementById('salarySlider').value = conf.base;
@@ -2110,7 +2110,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             try {
                 navigator.geolocation.getCurrentPosition(
                     position => finish({ position }),
-                    error => finish({ error: error?.message || '定位權限被拒絕或無法取得位置' }),
+                    error => finish({ error: ({ 1: '手機或瀏覽器沒有允許使用位置', 2: '目前收不到定位訊號', 3: '定位等太久沒有回應' })[error?.code] || error?.message || '定位權限被拒絕或無法取得位置' }),
                     { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
                 );
             } catch (error) { finish({ error: error.message || '定位無法使用' }); }
