@@ -2,14 +2,15 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
+    <meta name="robots" content="noindex, nofollow">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>出勤與請假｜宏國地政・易丞地政</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <script src="./vendor/tailwind-play.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0" crossorigin="anonymous" rel="stylesheet">
+    <script src="./vendor/sweetalert2-11.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js" integrity="sha384-ViccRjS0k/lvYsrtaKXk+ES61/4PAZlFI/mPHmLC1YWzK0AIbXbI5ZXDzcm3F8gH" crossorigin="anonymous"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js" integrity="sha384-f6/UpzjTjIXASlp20cArQsaRh1EvHVJd5kegy/gYR9W2D0a32TnEqUEiW4Zm/5O0" crossorigin="anonymous"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js" integrity="sha384-+/4lqMnmLqwbdHXshvGDmBTeWlNoPRdjXi4ZsiBj10EhQXaTBe3RF5JZktdSjug6" crossorigin="anonymous"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap');
         
@@ -1324,10 +1325,10 @@ window.HGEStability = (() => {
             const cleanup = cleared ? '' : '；瀏覽器尚未清除追蹤資料，下次仍會先核對此筆，請恢復網站儲存功能';
             if (previous) {
                 notice(`已確認先前 ${saved.type}：${time}，狀態「${saved.status}」。這次沒有新增打卡${cleanup}。`);
-                Swal.fire('先前打卡已確認', `${time} 的 ${saved.type} 已回讀。這次沒有新增打卡；若現在另需打卡，請核對時間後再按一次。${cleanup}`, 'info');
+                Swal.fire('先前打卡已確認', `${time} 的 ${displayUI(saved.type)} 已回讀。這次沒有新增打卡；若現在另需打卡，請核對時間後再按一次。${cleanup}`, 'info');
             } else {
                 notice(`已寫入並核對：${saved.type} ${time}，狀態「${saved.status}」${cleanup}。`);
-                Swal.fire(saved.status === '待覆核' ? '已登記，待主管覆核' : '打卡成功', `${saved.type} ${time}，已確認。${cleanup}`, saved.status === '待覆核' ? 'warning' : 'success');
+                Swal.fire(saved.status === '待覆核' ? '已登記，待主管覆核' : '打卡成功', `${displayUI(saved.type)} ${time}，已確認。${cleanup}`, saved.status === '待覆核' ? 'warning' : 'success');
             }
         }
 
@@ -1601,7 +1602,7 @@ window.HGEStability = (() => {
                 const matches = Object.entries(employees).filter(([, emp]) => isActiveEmployee(emp) && emp.webAuthnId === credentialId && Array.isArray(emp.devices) && emp.devices.includes(myDeviceId));
                 if (matches.length !== 1) return Swal.fire('無法登入', '辨識資料無法唯一對應本裝置的在職員工，請管理員核對。', 'error');
                 const [key, emp] = matches[0];
-                if (window.loadEmployeeDashboard(key)) Swal.fire({ title: `歡迎回來, ${emp.name}`, icon: 'success', timer: 1500, showConfirmButton: false });
+                if (window.loadEmployeeDashboard(key)) Swal.fire({ title: `歡迎回來, ${displayUI(emp.name)}`, icon: 'success', timer: 1500, showConfirmButton: false });
             } catch (err) { console.error(err); }
         };
 
@@ -1694,7 +1695,7 @@ window.HGEStability = (() => {
         window.updateAdminFilterSelect = () => {
             const sel = document.getElementById('adminFilterSelect');
             let html = '<option value="all">👥 顯示全體員工</option>';
-            Object.values(employees).forEach(emp => { html += `<option value="${emp.id}">${emp.name}</option>`; });
+            Object.values(employees).forEach(emp => { html += `<option value="${displayUI(emp.id)}">${displayUI(emp.name)}</option>`; });
             sel.innerHTML = html;
             sel.value = adminFilterId;
         };
@@ -1882,10 +1883,10 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                     if (a.status === '已作廢') color = 'text-slate-500 bg-slate-100 border-slate-200 line-through';
                     
                     const displayTime = a.timeStr.includes('~') ? a.timeStr : a.timeStr.split(':')[0] + ':' + a.timeStr.split(':')[1]; 
-                    evHtml += `<div class="${color} text-[9px] px-1 rounded mt-1 border truncate">${a.type} <strong>${displayTime}</strong>${a.status === '待覆核' ? ' 待覆核' : a.status === '已作廢' ? ' 已作廢' : ''}</div>`; 
+                    evHtml += `<div class="${color} text-[9px] px-1 rounded mt-1 border truncate">${displayUI(a.type)} <strong>${displayUI(displayTime)}</strong>${a.status === '待覆核' ? ' 待覆核' : a.status === '已作廢' ? ' 已作廢' : ''}</div>`; 
                 });
                 const reqs = Object.values(requests).filter(r => String(r.empId) === String(currentUserId) && r.status === 'approved' && r.date === dateStr);
-                reqs.forEach(r => { evHtml += `<div class="text-slate-500 bg-slate-100 border border-slate-200 text-[9px] px-1 rounded mt-1 truncate">[${r.category==='car'?'車':r.type}]</div>`; });
+                reqs.forEach(r => { evHtml += `<div class="text-slate-500 bg-slate-100 border border-slate-200 text-[9px] px-1 rounded mt-1 truncate">[${r.category==='car'?'車':displayUI(r.type)}]</div>`; });
                 grid.innerHTML += `<div class="calendar-cell ${isToday?'cal-today':''}"><div class="text-right font-bold text-xs text-slate-600">${d}</div><div class="overflow-y-auto max-h-[70px] custom-scrollbar">${evHtml}</div></div>`;
             }
         };
@@ -1920,12 +1921,12 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                     if (a.status === '已作廢') colorClass = 'text-slate-500 bg-slate-100 border-slate-200 line-through';
                     
                     const displayTime = a.timeStr.includes('~') ? a.timeStr.split('~')[0].trim() : a.timeStr.split(':')[0] + ':' + a.timeStr.split(':')[1]; 
-                    evHtml += `<div onclick="openAdminEdit('${a.key}')" class="cursor-pointer hover:shadow-md transition-all ${colorClass} text-[10px] px-1 rounded mt-1 border truncate" title="點擊查看: ${displayTime} ${a.empName} (${a.type})"><strong>${displayTime}</strong> ${a.empName} <span class="opacity-75">(${a.type}${a.status === '待覆核' || a.status === '已作廢' ? '・' + a.status : ''})</span></div>`; 
+                    evHtml += `<div onclick="openAdminEdit(decodeURIComponent('${keyUI(a.key)}'))" class="cursor-pointer hover:shadow-md transition-all ${colorClass} text-[10px] px-1 rounded mt-1 border truncate" title="點擊查看: ${displayUI(displayTime)} ${displayUI(a.empName)} (${displayUI(a.type)})"><strong>${displayUI(displayTime)}</strong> ${displayUI(a.empName)} <span class="opacity-75">(${displayUI(a.type)}${a.status === '待覆核' || a.status === '已作廢' ? '・' + a.status : ''})</span></div>`; 
                 });
                 
                 const reqs = dataReq.filter(r => r.status === 'approved' && r.date === dateStr);
                 reqs.forEach(r => { 
-                    evHtml += `<div onclick="openReqEdit('${r.key}')" class="cursor-pointer hover:bg-slate-200 hover:shadow-md transition-all text-slate-500 bg-slate-100 border border-slate-200 text-[10px] px-1 rounded mt-1 truncate" title="點擊修改: [${r.category==='car'?'車':r.type}] ${r.empName}">[${r.category==='car'?'車':r.type}] ${r.empName}</div>`; 
+                    evHtml += `<div onclick="openReqEdit(decodeURIComponent('${keyUI(r.key)}'))" class="cursor-pointer hover:bg-slate-200 hover:shadow-md transition-all text-slate-500 bg-slate-100 border border-slate-200 text-[10px] px-1 rounded mt-1 truncate" title="點擊修改: [${r.category==='car'?'車':displayUI(r.type)}] ${displayUI(r.empName)}">[${r.category==='car'?'車':displayUI(r.type)}] ${displayUI(r.empName)}</div>`; 
                 });
                 
                 grid.innerHTML += `<div class="calendar-cell ${isToday?'cal-today':''} ${isPast?'cal-past':''}"><div class="text-right font-bold text-xs ${[0,6].includes(new Date(dateStr).getDay())?'text-red-400':'text-slate-600'}">${d}</div><div class="overflow-y-auto max-h-[70px] custom-scrollbar">${evHtml}</div></div>`;
@@ -1988,7 +1989,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             if(!emp) return;
             document.getElementById('dashboardName').innerText = emp.name;
             const avatarImg = document.getElementById('dashboardAvatarImg'); const avatarPlace = document.getElementById('dashboardAvatarPlaceholder');
-            if (emp.avatar) { avatarImg.src = emp.avatar; avatarImg.classList.remove('hidden'); avatarPlace.classList.add('hidden'); } else { avatarImg.classList.add('hidden'); avatarPlace.classList.remove('hidden'); }
+            const avatar = safeAvatar(emp.avatar); if (avatar) { avatarImg.src = avatar; avatarImg.classList.remove('hidden'); avatarPlace.classList.add('hidden'); } else { avatarImg.classList.add('hidden'); avatarPlace.classList.remove('hidden'); }
             const leave = annualLeaveState(emp);
             const canEstimate = !!leave.period && Number.isFinite(leave.remaining);
             document.getElementById('dashboardTotal').textContent = leave.grant === null || leave.grant === undefined ? '—' : `${leave.grant} 天`;
@@ -2047,7 +2048,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             const myReqs = Object.values(requests).filter(r => String(r.empId) === String(emp.id)).sort((a,b) => b.timestamp - a.timestamp).slice(0, 5); 
             tbody.innerHTML = myReqs.length ? myReqs.map(r => {
                 const displayDate = (r.endDate && r.endDate !== r.date) ? `${r.date.slice(5)}~${r.endDate.slice(5)}` : r.date.slice(5);
-                return `<tr class="border-b"><td class="p-2 text-xs text-slate-500">${displayDate}</td><td class="p-2 font-bold text-slate-700">${r.category==='car'?'用車':r.type}</td><td class="p-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] ${r.status==='approved'?'bg-green-100 text-green-700':'bg-orange-100 text-orange-700'}">${({approved:'已核准',pending:'待審核',voided:'已作廢'})[r.status]||'已退回'}</span></td></tr>`;
+                return `<tr class="border-b"><td class="p-2 text-xs text-slate-500">${displayUI(displayDate)}</td><td class="p-2 font-bold text-slate-700">${r.category==='car'?'用車':displayUI(r.type)}</td><td class="p-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] ${r.status==='approved'?'bg-green-100 text-green-700':'bg-orange-100 text-orange-700'}">${({approved:'已核准',pending:'待審核',voided:'已作廢'})[r.status]||'已退回'}</span></td></tr>`;
             }).join('') : '<tr><td colspan="3" class="p-4 text-center text-slate-400 text-xs">無紀錄</td></tr>';
             
             const conf = getSalaryConfig(emp.id); document.getElementById('monthlySalary').value = conf.base; document.getElementById('displaySalary').innerText = conf.base.toLocaleString(); document.getElementById('salarySlider').value = conf.base;
@@ -2071,11 +2072,11 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                 const keyToken = encodeURIComponent(key).replace(/'/g, '%27');
                 const devs = (emp.devices||[]).map(d=>`<button type="button" class="device-badge cursor-pointer hover:bg-red-100" style="min-height:44px" title="停用此裝置；命名或移交請用公機管理" onclick="unbindDevice(decodeURIComponent('${keyToken}'),decodeURIComponent('${encodeURIComponent(d).replace(/'/g,'%27')}'))">📱 …${String(d).slice(-6).replace(/[^A-Za-z0-9_-]/g,'?')}</button>`).join(' ');
                 const leave = annualLeaveState(emp, emp.employmentStatus === 'archived' && emp.terminationDate ? emp.terminationDate : todayTaipei());
-                const avatarHTML = emp.avatar ? `<img src="${emp.avatar}" class="w-8 h-8 rounded-full border border-slate-200 object-cover mr-2 inline-block">` : `<div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs mr-2 inline-block">👤</div>`;
+                const avatar = safeAvatar(emp.avatar); const avatarHTML = avatar ? `<img src="${displayUI(avatar)}" class="w-8 h-8 rounded-full border border-slate-200 object-cover mr-2 inline-block">` : `<div class="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-xs mr-2 inline-block">👤</div>`;
                 const salaryButton = salaryBtnVisible ? `<button onclick="openSalaryModal(decodeURIComponent('${keyToken}'))" class="text-indigo-600 mr-2" title="薪資"><i class="fa-solid fa-sack-dollar"></i></button>` : '';
                 const archiveButton = isActiveEmployee(emp) ? `<button onclick="openArchiveEmployee(decodeURIComponent('${keyToken}'))" class="text-slate-500 ml-3" title="離職封存">封存</button>` : `<button onclick="restoreEmployee(decodeURIComponent('${keyToken}'))" class="text-green-700 ml-3" title="復職需重新核對到職日與年資">復職</button>`;
-                const duplicateHint = identityCounts.get(`${emp.name || ''}|${emp.joinDate || ''}`) > 1 ? `<div class="text-[10px] text-amber-700">同名同日資料・鍵末碼 ${key.slice(-6)}</div>` : '';
-                tbody.innerHTML += `<tr class="border-b text-sm"><td class="p-3 font-bold text-slate-800 flex items-center">${avatarHTML} ${emp.name}${emp.loginDisabled === true && isActiveEmployee(emp)?'<span class="text-[10px] text-red-700 ml-2">登入停用</span>':''}${!isActiveEmployee(emp)?'<span class="text-[10px] text-slate-500 ml-2">已封存</span>':''}</td><td class="p-3"><div class="text-xs text-slate-500">${emp.joinDate||'--'}</div><div class="text-xs text-slate-400">${emp.terminationDate ? '離職 '+emp.terminationDate : calculateTenure(emp.joinDate)}</div>${duplicateHint}</td><td class="p-3">${leave.period && Number.isFinite(leave.remaining) ? `<div class="font-bold ${leave.pending ? 'text-amber-800' : 'text-green-700'}">${leave.remaining} 天</div>${leave.pending ? '<div class="text-xs text-amber-700">試算・待核對</div>' : '<div class="text-xs text-slate-500">按現有紀錄計算</div>'}` : '<span class="text-xs text-amber-700">資料待補齊</span>'}</td><td class="p-3">${devs || '未綁定'}</td><td class="p-3 text-right">${salaryButton}<button onclick="openHistory(decodeURIComponent('${keyToken}'))" class="bg-blue-50 text-blue-800 border border-blue-100 rounded px-2 py-1 text-xs font-bold" title="到職日／認列年資／特休重算">特休設定</button>${archiveButton}</td></tr>`;
+                const duplicateHint = identityCounts.get(`${emp.name || ''}|${emp.joinDate || ''}`) > 1 ? `<div class="text-[10px] text-amber-700">同名同日資料・鍵末碼 ${displayUI(key.slice(-6))}</div>` : '';
+                tbody.innerHTML += `<tr class="border-b text-sm"><td class="p-3 font-bold text-slate-800 flex items-center">${avatarHTML} ${displayUI(emp.name)}${emp.loginDisabled === true && isActiveEmployee(emp)?'<span class="text-[10px] text-red-700 ml-2">登入停用</span>':''}${!isActiveEmployee(emp)?'<span class="text-[10px] text-slate-500 ml-2">已封存</span>':''}</td><td class="p-3"><div class="text-xs text-slate-500">${displayUI(emp.joinDate||'--')}</div><div class="text-xs text-slate-400">${emp.terminationDate ? '離職 '+displayUI(emp.terminationDate) : calculateTenure(emp.joinDate)}</div>${duplicateHint}</td><td class="p-3">${leave.period && Number.isFinite(leave.remaining) ? `<div class="font-bold ${leave.pending ? 'text-amber-800' : 'text-green-700'}">${leave.remaining} 天</div>${leave.pending ? '<div class="text-xs text-amber-700">試算・待核對</div>' : '<div class="text-xs text-slate-500">按現有紀錄計算</div>'}` : '<span class="text-xs text-amber-700">資料待補齊</span>'}</td><td class="p-3">${devs || '未綁定'}</td><td class="p-3 text-right">${salaryButton}<button onclick="openHistory(decodeURIComponent('${keyToken}'))" class="bg-blue-50 text-blue-800 border border-blue-100 rounded px-2 py-1 text-xs font-bold" title="到職日／認列年資／特休重算">特休設定</button>${archiveButton}</td></tr>`;
             });
             if (!visible.length) tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">${showArchived ? '目前沒有員工資料' : '目前沒有在職員工；勾選上方可檢視已封存同仁'}</td></tr>`;
         }
@@ -2261,6 +2262,19 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
         };
 
          const escapeUI = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+         const displayUI = value => escapeUI(String(value)).replace(/\r/g, '&#13;');
+         const keyUI = key => encodeURIComponent(key).replace(/'/g, '%27');
+         function safeAvatar(value) {
+             if (typeof value !== 'string' || !value.trim() || /[\x00-\x1f\x7f]/.test(value)) return '';
+             const url = value.trim();
+             if (/^data:/i.test(url)) return /^data:image\/(?![^;,]*svg)[a-z0-9.+-]+(?:;[^,]*)?,/i.test(url) ? value : '';
+             try {
+                 const parsed = new URL(url, location.href);
+                 if (/^(https:|blob:)/i.test(url)) return value;
+                 if (!/^(?:[a-z][a-z0-9+.-]*:|[\\/]{2})/i.test(url) && !/["\x27<>\x60]/.test(url) && parsed.origin === location.origin) return value;
+             } catch {}
+             return '';
+         }
          const permissionNames = {car:'公務車',sick:'病假',personal:'事假'};
          const reqPermission = request => request?.category === 'car' ? 'car' : request?.category === 'leave' && request.type === '病假' ? 'sick' : request?.category === 'leave' && request.type === '事假' ? 'personal' : null;
          const supervisorMayReview = (emp, request) => isActiveEmployee(emp) && employeeIdentityIsUnique(emp) && emp?.loginDisabled !== true && emp.hrRole === 'supervisor' &&
@@ -2352,7 +2366,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
              const permissions = {car:role==='supervisor' && document.getElementById('delegateCar').checked,
                  sick:role==='supervisor' && document.getElementById('delegateSick').checked,
                  personal:role==='supervisor' && document.getElementById('delegatePersonal').checked};
-             const approved = await Swal.fire({title:`確認${role==='supervisor' ? '指派主管' : '撤銷主管'}：${emp.name}？`,
+             const approved = await Swal.fire({title:`確認${role==='supervisor' ? '指派主管' : '撤銷主管'}：${displayUI(emp.name)}？`,
                  text:`核准權限：${Object.entries(permissionNames).filter(([type])=>permissions[type]).map(([,name])=>name).join('、') || '無'}。特休仍由管理後台核准；撤權立即反映於主管工作台。`,
                  showCancelButton:true,icon:'question',confirmButtonText:'確認儲存',cancelButtonText:'取消'});
              if (!approved.isConfirmed) return;
@@ -2378,7 +2392,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                  employees[key]=saved.val();
                  window.renderDelegationRoster();renderAdminTable();window.renderSupervisorQueue();
                  document.getElementById('delegationStatus').textContent=`已確認 ${emp.name} 的主管身分與審核權限，異動歷程已保留。`;
-                 Swal.fire('已儲存並核對', `${emp.name} 的授權已寫入資料庫；特休核准權不受影響。`, 'success');
+                 Swal.fire('已儲存並核對', `${displayUI(emp.name)} 的授權已寫入資料庫；特休核准權不受影響。`, 'success');
              } catch(error) { Swal.fire('權限未儲存',error.message,'error'); }
          };
          window.openSupervisorApprovals = async () => {
@@ -2417,7 +2431,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
              list.innerHTML=`<table class="w-full min-w-[560px] text-left"><thead class="bg-slate-100 text-xs text-slate-500"><tr><th class="p-3">同仁</th><th class="p-3">申請</th><th class="p-3">日期／說明</th><th class="p-3 text-right">審核</th></tr></thead><tbody>${rows.map(([key,req])=>{
                  const period=req.endDate && req.endDate!==req.date ? `${req.date}～${req.endDate}` : req.date;
                  const detail=req.reason || req.location || '';
-                 return `<tr class="border-b"><td class="p-3 font-semibold">${escapeUI(req.empName)}</td><td class="p-3">${escapeUI(reqPermission(req)==='car'?'公務車':req.type)}</td><td class="p-3 text-xs">${escapeUI(period)} ${escapeUI(req.time || '')}<div class="text-slate-500">${escapeUI(detail)}</div></td><td class="p-3 text-right whitespace-nowrap"><button onclick="processRequest('${key}','approve','supervisor')" class="bg-emerald-600 text-white px-3 py-2 rounded mr-2">核准</button><button onclick="processRequest('${key}','reject','supervisor')" class="bg-slate-100 px-3 py-2 rounded border">退回</button></td></tr>`;
+                 return `<tr class="border-b"><td class="p-3 font-semibold">${escapeUI(req.empName)}</td><td class="p-3">${escapeUI(reqPermission(req)==='car'?'公務車':req.type)}</td><td class="p-3 text-xs">${escapeUI(period)} ${escapeUI(req.time || '')}<div class="text-slate-500">${escapeUI(detail)}</div></td><td class="p-3 text-right whitespace-nowrap"><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'approve','supervisor')" class="bg-emerald-600 text-white px-3 py-2 rounded mr-2">核准</button><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'reject','supervisor')" class="bg-slate-100 px-3 py-2 rounded border">退回</button></td></tr>`;
              }).join('')}</tbody></table>`;
          };
          window.renderApprovalQueue = () => {
@@ -2429,7 +2443,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
              t.innerHTML=pending.map(([key,req])=>{
                  const period=req.endDate && req.endDate!==req.date?`${req.date}～${req.endDate}`:req.date;
                  const detail=req.reason || req.location || '';
-                 return `<tr class="border-b"><td class="p-3 font-bold text-slate-700">${escapeUI(req.empName)}</td><td class="p-3">${escapeUI(req.category==='car'?'🚗 用車':req.type)}<div class="text-xs text-slate-500">${escapeUI(detail)}</div></td><td class="p-3 text-xs">${escapeUI(period)}<div>${escapeUI(req.time || '')}</div></td><td class="p-3 text-right whitespace-nowrap"><button onclick="processRequest('${key}','approve','admin')" class="bg-green-50 text-green-700 p-2 rounded border mr-1" title="核准"><i class="fa-solid fa-check"></i></button><button onclick="processRequest('${key}','reject','admin')" class="bg-red-50 text-red-700 p-2 rounded border" title="退回"><i class="fa-solid fa-times"></i></button></td></tr>`;
+                 return `<tr class="border-b"><td class="p-3 font-bold text-slate-700">${escapeUI(req.empName)}</td><td class="p-3">${escapeUI(req.category==='car'?'🚗 用車':req.type)}<div class="text-xs text-slate-500">${escapeUI(detail)}</div></td><td class="p-3 text-xs">${escapeUI(period)}<div>${escapeUI(req.time || '')}</div></td><td class="p-3 text-right whitespace-nowrap"><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'approve','admin')" class="bg-green-50 text-green-700 p-2 rounded border mr-1" title="核准"><i class="fa-solid fa-check"></i></button><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'reject','admin')" class="bg-red-50 text-red-700 p-2 rounded border" title="退回"><i class="fa-solid fa-times"></i></button></td></tr>`;
              }).join('');
          };
          window.processRequest = async (key, action, source='admin') => {
@@ -2512,7 +2526,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                  if (freshApplicant && currentUserId && String(row.empId) === String(currentUserId)) renderEmployeeStats(freshApplicant);
                  window.renderApprovalQueue();window.renderSupervisorQueue();
                  window.renderAnnualOverview();renderAdminTable();
-                 if (action==='reject') return Swal.fire('已退回',`${actorName} 已處理。原申請及核准歷程保留。`,'success');
+                 if (action==='reject') return Swal.fire('已退回',`${displayUI(actorName)} 已處理。原申請及核准歷程保留。`,'success');
                  const isCar=row.category==='car';
                  const notice=isCar
                      ? `【公務車預約已核准】\n申請同仁：${row.empName}\n日期：${row.date}\n時段：${row.time || '全日'}\n地點／用途：${row.location || ''}\n核准人：${actorName}`
@@ -2884,7 +2898,7 @@ document.getElementById('annualJoinDate').value = emp.joinDate || '';
                  const ack=await Swal.fire({title:'目前為示範資料模式',text:'本次確認只會儲存在瀏覽器的模擬資料，不能當作公司正式核定。仍要測試嗎？',showCancelButton:true,confirmButtonText:'僅測試',cancelButtonText:'取消',icon:'warning'});
                  if (!ack.isConfirmed) return;
              }
-             const confirmation=await Swal.fire({title:`核定 ${emp.name} 本期特休？`,html:`<div class="text-left text-sm leading-7">原始舊已休：<b>${oldValue}</b> 天｜系統已核准：<b>${observedUsage.used}</b> 天<br>${choice==='included'?`本期核認累計已休：<b>${confirmedTotal}</b> 天<br>`:''}本次補認列：<b>${extra}</b> 天（取代既有 ${beforeExtra} 天）<br>本期核定後試算餘額：<b>${total}</b> 天<br><span class="text-amber-800">核對來源：${confirmedSource}。請確認本次歸屬與日數都正確。</span></div>`,showCancelButton:true,icon:'question',confirmButtonText:'確認核定並留存',cancelButtonText:'返回修改'});
+             const confirmation=await Swal.fire({title:`核定 ${displayUI(emp.name)} 本期特休？`,html:`<div class="text-left text-sm leading-7">原始舊已休：<b>${oldValue}</b> 天｜系統已核准：<b>${observedUsage.used}</b> 天<br>${choice==='included'?`本期核認累計已休：<b>${confirmedTotal}</b> 天<br>`:''}本次補認列：<b>${extra}</b> 天（取代既有 ${beforeExtra} 天）<br>本期核定後試算餘額：<b>${total}</b> 天<br><span class="text-amber-800">核對來源：${confirmedSource}。請確認本次歸屬與日數都正確。</span></div>`,showCancelButton:true,icon:'question',confirmButtonText:'確認核定並留存',cancelButtonText:'返回修改'});
              if (!confirmation.isConfirmed) return;
              window.__hgeLegacyReviewBusy=true;
              const btn=document.getElementById('legacyReviewConfirm');if(btn) btn.disabled=true;
@@ -3197,14 +3211,14 @@ const policy=record.annualLeavePolicy || {};
                 // 新增編輯與撤銷雙軌按鈕
                 const actionBtn = `
                     <div class="flex justify-end gap-1">
-                        <button onclick="openReqEdit('${k}')" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-[10px] font-bold hover:bg-blue-100 border border-blue-200 transition"><i class="fa-solid fa-pen"></i></button>
-                        <button onclick="deleteRequestRecord('${k}')" class="bg-red-50 text-red-600 px-2 py-1 rounded text-[10px] font-bold hover:bg-red-100 border border-red-200 transition"><i class="fa-solid fa-trash-can"></i></button>
+                        <button onclick="openReqEdit(decodeURIComponent('${keyUI(k)}'))" class="bg-blue-50 text-blue-600 px-2 py-1 rounded text-[10px] font-bold hover:bg-blue-100 border border-blue-200 transition"><i class="fa-solid fa-pen"></i></button>
+                        <button onclick="deleteRequestRecord(decodeURIComponent('${keyUI(k)}'))" class="bg-red-50 text-red-600 px-2 py-1 rounded text-[10px] font-bold hover:bg-red-100 border border-red-200 transition"><i class="fa-solid fa-trash-can"></i></button>
                     </div>`;
                 
                 tbody.innerHTML += `
                     <tr class="border-b hover:bg-slate-50">
-                        <td class="p-2 text-xs font-bold text-slate-700">${displayDate}</td>
-                        <td class="p-2 text-xs">${typeDisplay}</td>
+                        <td class="p-2 text-xs font-bold text-slate-700">${displayUI(displayDate)}</td>
+                        <td class="p-2 text-xs">${displayUI(typeDisplay)}</td>
                         <td class="p-2">${statusBadge}</td>
                         <td class="p-2 text-right">${actionBtn}</td>
                     </tr>`;
@@ -3328,7 +3342,7 @@ const policy=record.annualLeavePolicy || {};
             if (!isActiveEmployee(emp)) return Swal.fire('無法封存', '員工狀態已變更，請重新整理。', 'warning');
             if (!dateOnly(terminationDate) || terminationDate < emp.joinDate || terminationDate > todayTaipei()) return Swal.fire('日期不正確', '離職日須介於到職日與今天之間。', 'warning');
             if (!reason) return Swal.fire('請填依據', '封存須留下核對原因。', 'warning');
-            const confirmation = await Swal.fire({ title:`確認封存 ${emp.name}？`, text:'此人會立即停止登入；原打卡、假單與特休核對資料保留。', icon:'warning', showCancelButton:true, confirmButtonText:'封存' });
+            const confirmation = await Swal.fire({ title:`確認封存 ${displayUI(emp.name)}？`, text:'此人會立即停止登入；原打卡、假單與特休核對資料保留。', icon:'warning', showCancelButton:true, confirmButtonText:'封存' });
             if (!confirmation.isConfirmed) return;
             try {
                 const target = ref(db, employeePath(id));
@@ -3353,7 +3367,7 @@ const policy=record.annualLeavePolicy || {};
         window.restoreEmployee = async id => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const emp = employeeById(id); if (emp?.employmentStatus !== 'archived') return;
-            const input = await Swal.fire({ title:`復職：${emp.name}`, text:'請輸入重新到職日期 YYYY-MM-DD；舊紀錄保留，新週年從重新到職日計算。年資如依法須合併，請先由人事核定。', input:'text', inputPlaceholder:'YYYY-MM-DD', showCancelButton:true });
+            const input = await Swal.fire({ title:`復職：${displayUI(emp.name)}`, text:'請輸入重新到職日期 YYYY-MM-DD；舊紀錄保留，新週年從重新到職日計算。年資如依法須合併，請先由人事核定。', input:'text', inputPlaceholder:'YYYY-MM-DD', showCancelButton:true });
             if (!input.isConfirmed) return;
             const newJoinDate = String(input.value || '').trim();
             if (!dateOnly(newJoinDate) || newJoinDate > todayTaipei()) return Swal.fire('日期不正確', '請輸入今天或之前的有效日期。', 'warning');
@@ -3386,7 +3400,7 @@ const policy=record.annualLeavePolicy || {};
         };
         window.checkBirthdayEvents = () => {}; 
         window.renderBulletin = () => { document.getElementById('displayBulletinTitle').innerText = bulletin.title; document.getElementById('displayBulletinContent').innerText = bulletin.content; document.getElementById('displayBulletinDate').innerText = bulletin.date; };
-        window.renderActivityFeed = () => { const feed = document.getElementById('activityFeed'); const approved = Object.values(requests).filter(r=>r.status==='approved' && new Date(r.date) >= new Date().setHours(0,0,0,0)).sort((a,b)=>new Date(a.date)-new Date(b.date)); if(approved.length===0) { feed.innerHTML='<div class="p-4 text-center text-xs text-slate-400">目前無動態</div>'; return; } feed.innerHTML = approved.map(r=>`<div class="p-3 border-b text-xs flex justify-between"><span><b>${r.empName}</b>: ${r.category==='car'?'用車':r.type}</span><span class="text-slate-400">${r.date.slice(5)}</span></div>`).join(''); };
+        window.renderActivityFeed = () => { const feed = document.getElementById('activityFeed'); const approved = Object.values(requests).filter(r=>r.status==='approved' && new Date(r.date) >= new Date().setHours(0,0,0,0)).sort((a,b)=>new Date(a.date)-new Date(b.date)); if(approved.length===0) { feed.innerHTML='<div class="p-4 text-center text-xs text-slate-400">目前無動態</div>'; return; } feed.innerHTML = approved.map(r=>`<div class="p-3 border-b text-xs flex justify-between"><span><b>${displayUI(r.empName)}</b>: ${r.category==='car'?'用車':displayUI(r.type)}</span><span class="text-slate-400">${displayUI(r.date.slice(5))}</span></div>`).join(''); };
         
         window.renderAttendanceLog = () => { 
             const tbody = document.getElementById('attendanceTableBody'); 
@@ -3407,12 +3421,12 @@ const policy=record.annualLeavePolicy || {};
                 
                 tbody.innerHTML += `
                     <tr class="border-b hover:bg-slate-50 transition">
-                        <td class="p-2">${l.empName}</td>
-                        <td class="p-2 ${l.type==='上班'?'text-blue-600':(l.type.includes('車')?'text-amber-600':'text-orange-600')}">${l.type}</td>
-                        <td class="p-2">${l.dateStr} <span class="text-[10px] text-slate-400">${l.timeStr}</span></td>
-                        <td class="p-2"><span class="${statusColor}">${l.status||'正常'}</span></td>
+                        <td class="p-2">${displayUI(l.empName)}</td>
+                        <td class="p-2 ${l.type==='上班'?'text-blue-600':(l.type.includes('車')?'text-amber-600':'text-orange-600')}">${displayUI(l.type)}</td>
+                        <td class="p-2">${displayUI(l.dateStr)} <span class="text-[10px] text-slate-400">${displayUI(l.timeStr)}</span></td>
+                        <td class="p-2"><span class="${statusColor}">${displayUI(l.status||'正常')}</span></td>
                         <td class="p-2 text-right">
-                            <button onclick="openAdminEdit('${key}')" class="text-slate-400 hover:text-blue-600 px-2">
+                            <button onclick="openAdminEdit(decodeURIComponent('${keyUI(key)}'))" class="text-slate-400 hover:text-blue-600 px-2">
                                 <i class="fa-solid fa-pen"></i>
                             </button>
                         </td>
@@ -3493,7 +3507,7 @@ const policy=record.annualLeavePolicy || {};
             } catch (error) { Swal.fire('作廢未確認', error.message, 'error'); }
         };
 
-        window.renderLogForm = () => { const c = document.getElementById('logEntriesContainer'); if(!c || c.children.length > 1) return; c.innerHTML=''; ["09:00 ~ 10:00", "10:00 ~ 11:00", "11:00 ~ 12:00", "13:30 ~ 14:30", "14:30 ~ 15:30", "15:30 ~ 16:30", "16:30 ~ 17:30", "17:30 ~ 18:30"].forEach(s=>{ let o='<option value="">-- 選擇 --</option>'; taskOptions.forEach(op=>o+=`<option value="${op}">${op}</option>`); c.innerHTML+=`<div class="bg-white p-2 rounded border border-slate-200 flex flex-col md:flex-row gap-2 items-center shadow-sm"><div class="text-xs font-bold text-slate-500 w-full md:w-24 bg-slate-50 p-1.5 rounded text-center">${s}</div><select name="logTask" class="flex-1 p-1.5 text-sm border rounded w-full md:w-auto outline-none focus:border-blue-500">${o}</select><input type="text" name="logDetail" class="flex-1 p-1.5 text-sm border rounded w-full md:w-auto outline-none focus:border-blue-500" placeholder="內容"><input type="hidden" name="logTime" value="${s}"></div>`; }); };
+        window.renderLogForm = () => { const c = document.getElementById('logEntriesContainer'); if(!c || c.children.length > 1) return; c.innerHTML=''; ["09:00 ~ 10:00", "10:00 ~ 11:00", "11:00 ~ 12:00", "13:30 ~ 14:30", "14:30 ~ 15:30", "15:30 ~ 16:30", "16:30 ~ 17:30", "17:30 ~ 18:30"].forEach(s=>{ let o='<option value="">-- 選擇 --</option>'; taskOptions.forEach(op=>o+=`<option value="${displayUI(op)}">${displayUI(op)}</option>`); c.insertAdjacentHTML('beforeend', `<div class="bg-white p-2 rounded border border-slate-200 flex flex-col md:flex-row gap-2 items-center shadow-sm"><div class="text-xs font-bold text-slate-500 w-full md:w-24 bg-slate-50 p-1.5 rounded text-center">${s}</div><select name="logTask" class="flex-1 p-1.5 text-sm border rounded w-full md:w-auto outline-none focus:border-blue-500">${o}</select><input type="text" name="logDetail" class="flex-1 p-1.5 text-sm border rounded w-full md:w-auto outline-none focus:border-blue-500" placeholder="內容"><input type="hidden" name="logTime" value="${s}"></div>`); }); };
         
         window.renderCarForm = () => { 
             const c = document.getElementById('carEntriesContainer'); 
