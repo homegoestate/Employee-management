@@ -4413,10 +4413,19 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
    const name=document.createElement('strong');name.textContent='執行長專用　·　經營預算';
    button=document.createElement('button');button.id='ownerBudgetLaunch';button.type='button';
    button.style.cssText='border-radius:9px;color:white;background:#056a5d;font-size:15px;font-weight:bold;min-height:44px;padding:10px 16px';
-   button.textContent='開啟損益試算器 ↗';message=document.createElement('div');message.setAttribute('role','status');
-   message.style.cssText='font-size:14px;width:100%';message.textContent='財務資料留在執行長電腦。關閉視窗不儲存試算。';
-   item.append(name,button,message);nav.append(item);
-   button.onclick=()=>{if(!active()||!verified()){hide();return}main().show(window,verified,m=>{if(message)message.textContent=m})};
+   button.textContent='開啟損益試算器';message=document.createElement('div');message.setAttribute('role','status');
+   message.style.cssText='font-size:14px;width:100%';message.textContent='核身後載入原試算數字。關閉或切到背景會清除本次變更。';
+   item.append(name,button);
+   const info=m=>{if(message)message.textContent=m};
+   const desktopPointer=window.matchMedia?.('(hover:hover) and (pointer:fine)').matches&&!/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+   if(main()?.desktop&&desktopPointer){
+     const local=document.createElement('button');local.id='ownerBudgetDesktop27';local.type='button';local.textContent='原電腦版 ↗';
+     local.style.cssText='border-radius:9px;border:1px solid #699b92;color:#095549;background:#fff;font-size:14px;font-weight:bold;min-height:44px;padding:9px 13px';
+     local.onclick=()=>{if(!active()||!verified()){hide();return}main().desktop(window,verified,info)};
+     item.append(local);
+   }
+   item.append(message);nav.append(item);
+   button.onclick=()=>{if(!active()||!verified()){hide();return}if(!main()?.desktop&&!desktopPointer)return info('ERP 入口仍是舊版，請回到首頁重新整理，再開啟員工管理。');main().show(window,verified,info)};
  }
  function accept(data,source){
    try{
