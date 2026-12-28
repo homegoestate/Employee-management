@@ -2,50 +2,6 @@
 <html lang="zh-TW">
 <head>
     <meta charset="UTF-8">
-<script>
-// 只在背景核對版號。儲存流程只讀 stale，不啟動或等候查詢。
-(() => {
-  const installed = 2026122701; // W7_PAGE_VERSION
-  let stale = false;
-  window.W7Version = Object.freeze({installed, get stale() { return stale; }});
-  function showNotice() {
-    if (!document.body) {
-      document.addEventListener('DOMContentLoaded', showNotice, {once:true});
-      return;
-    }
-    if (document.getElementById('w7-version-notice')) return;
-    const bar = document.createElement('div');
-    bar.id = 'w7-version-notice';
-    bar.setAttribute('role','alert');
-    bar.textContent = '系統已更新，請存好草稿後重新整理';
-    bar.style.cssText = 'position:fixed;z-index:2147483647;inset:auto;top:8px;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);margin:0;width:max-content;max-width:calc(100% - 16px);box-sizing:border-box;border:2px solid #ffd894;border-radius:10px;background:#562a0c;color:white;font:bold 16px/1.45 system-ui;text-align:center;white-space:normal;pointer-events:none;padding:9px 12px;visibility:visible!important;display:block!important';
-    document.body.appendChild(bar);
-    if (bar.showPopover) {
-      bar.popover = 'manual';
-      try { bar.showPopover(); } catch { bar.removeAttribute('popover'); }
-    }
-  }
-  async function checkInBackground() {
-    if (stale) { showNotice(); return; }
-    try {
-      const response = await fetch(new URL('version.json', location.href), {
-        method:'GET', mode:'same-origin', credentials:'omit', cache:'no-store', redirect:'error'
-      });
-      if (!response.ok) return;
-      const info = await response.json();
-      if (Number.isSafeInteger(info?.version) && info.version > installed) {
-        stale = true;
-        showNotice();
-      }
-    } catch { /* 讀不到版本時不攔截，也不取消先前已確認的更新。 */ }
-  }
-  checkInBackground();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkInBackground(); });
-  window.addEventListener('pageshow', e => { if (e.persisted) checkInBackground(); });
-  window.addEventListener('focus', () => { if (!document.hidden) checkInBackground(); });
-  setInterval(checkInBackground, 300000);
-})();
-</script>
     <meta name="robots" content="noindex, nofollow">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>出勤與請假｜宏國地政・易丞地政</title>
@@ -139,7 +95,6 @@
         .impact-full { border-left-color: #22c55e; background-color: #f0fdf4; } 
         .impact-half { border-left-color: #f97316; background-color: #fff7ed; } 
         .impact-none { border-left-color: #ef4444; background-color: #fef2f2; } 
-        #employeeView button[data-chair-lock] { opacity:.55; cursor:not-allowed; }
         .btn-punch:active { transform: scale(0.95); }
         .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: bold; background-color: #f0f9ff; }
         .tab-inactive { color: #64748b; background-color: transparent; }
@@ -939,69 +894,6 @@
         let bulletin = { title: "歡迎", content: "...", date: "" };
         let settings = {}; 
         let currentUserId = null;
-        // The ERP may supply the role separately from the employee record.
-        // 舊主站以 noopener 開新視窗，只留下操作人與職位提示。僅限縮本人操作，不能用這些提示授權。
-        let portalChairUid = null;
-        function priorPortalChair(access, record) {
-            const uid=hgAuth?.currentUser?.uid;
-            if (!uid) return false;
-            if (portalChairUid===uid) return true;
-            const names=[access?.employee,record?.name].filter(v=>typeof v==='string' && v.trim()).map(v=>v.trim());
-            for (const store of ['sessionStorage','localStorage']) {
-                try {
-                    const s=window[store];
-                    if (s.getItem('hg_current_role')==='CHAIR' && names.includes(s.getItem('hg_current_operator')?.trim())) {
-                        portalChairUid=uid;
-                        return true;
-                    }
-                } catch { /* 隔離頁面仍沿用原有的登入與角色檢查。 */ }
-            }
-            return false;
-        }
-        window.addEventListener('storage',event=>{
-            if (event.key==='hg_current_role' || event.key==='hg_current_operator') reflectReadOnly();
-        });
-        window.HGEReadOnly = (record = employees[window.HGEAccess?.empKey]) => {
-            const access=window.HGEAccess;
-            if (new URLSearchParams(location.search).get('hgReadOnly') === '1') return true;
-            if (priorPortalChair(access,record) || access?.roleCode==='CHAIR' || record?.roleCode==='CHAIR' || record?.hrRole==='chair' ||
-                (record?.chairUid26 && record.chairUid26===hgAuth?.currentUser?.uid)) return true;
-            const portalChair = source => {
-                try {
-                    return source && source!==window && source.location.origin===location.origin &&
-                        /^\/mainmanagement(?:\/|$)/.test(source.location.pathname) &&
-                        source.hgTeachEnv27?.chair?.()===true;
-                } catch { return false; }
-            };
-            return !!(portalChair(window.parent) || portalChair(window.opener));
-        };
-        window.HGERoleKnown = (record = employees[window.HGEAccess?.empKey]) => {
-            const role = String(window.HGEAccess?.roleCode || record?.roleCode || record?.hrRole || '').trim().toLowerCase();
-            return ['chair','ceo','supervisor','manager','senior','accounting','ops','staff'].includes(role);
-        };
-        function reflectReadOnly() {
-            const locked=window.HGEReadOnly() || !window.HGERoleKnown();
-            document.querySelectorAll('.btn-punch, #employeeView button[type=submit], #employeeView .avatar-hover-container, #employeeView button[onclick="registerWebAuthn()"]').forEach(button=>{
-                if (locked) {
-                    button.disabled=true;
-                    button.dataset.chairLock='1';
-                    button.title=window.HGEReadOnly() ? '董事長帳號僅供查閱與試算' : '無法確認目前角色，暫停送出';
-                    if (button.type==='submit' && !button.dataset.actionLabel) {
-                        const label=[...button.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
-                        if (label) { button.dataset.actionLabel=label.textContent; label.textContent=' '+button.title; }
-                    }
-                } else if(button.dataset.chairLock) {
-                    button.disabled=false;
-                    delete button.dataset.chairLock;
-                    if (button.dataset.actionLabel) {
-                        const label=[...button.childNodes].find(n=>n.nodeType===3&&n.textContent.trim());
-                        if (label) label.textContent=button.dataset.actionLabel;
-                        delete button.dataset.actionLabel;
-                    }
-                    button.removeAttribute('title');
-                }
-            });
-        }
         let currentDeduction = 0;
         let currentModalEmpId = null;
         let leaveMode = 'day';
@@ -1471,7 +1363,6 @@ window.HGEStability = (() => {
         }
 
         async function writePending(name, pending, emp, type, previous, sessionToken) {
-            if (globalThis.W7Version?.stale) throw new Error('系統已更新，請存好草稿後重新整理');
             await window.HGEDeviceControl.verifySession(sessionToken);
             const record = pending.record;
             if (!record || String(record.empId) !== String(emp.id) || record.type !== type || Number(record.clientClickedAt) !== pending.clickedAt) {
@@ -1487,10 +1378,10 @@ window.HGEStability = (() => {
             showConfirmed(name, pending, saved, previous);
         }
 
-        window.handlePunch = async type => { if (globalThis.W7Version?.stale) return;
+        window.handlePunch = async type => {
             // Capture event time before GPS, dialogs, or database recovery waits.
             const clickedAt = Date.now();
-            if (punchBusy || window.HGEReadOnly()) return;
+            if (punchBusy) return;
             if (type !== '上班' && type !== '下班') return;
             const emp = currentUserId && employeeById(currentUserId);
             if (!isActiveEmployee(emp)) return Swal.fire('尚未登入', '請先登入在職本人帳號；若裝置異常請聯絡管理員登記出勤。', 'warning');
@@ -1675,7 +1566,7 @@ window.HGEStability = (() => {
         };
         window.checkAdminLogin = async () => {
             const access = await window.HGEAuthGate;
-            if (access?.admin === true && !window.HGEReadOnly()) { window.HGEDeviceControl.authorizeAdmin(); window.switchView('admin'); }
+            if (access && access.admin === true) { window.HGEDeviceControl.authorizeAdmin(); window.switchView('admin'); }
             else Swal.fire('沒有權限', '只有管理員帳號可以進入管理後台。', 'error');
         };
         window.switchAppTab = (tab) => {
@@ -1690,14 +1581,13 @@ window.HGEStability = (() => {
         const bufferDecode = (value) => Uint8Array.from(atob(value), c => c.charCodeAt(0));
         const bufferEncode = (value) => btoa(String.fromCharCode.apply(null, new Uint8Array(value))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 
-        window.registerWebAuthn = async () => { if (globalThis.W7Version?.stale) return;
-            if (!currentUserId || window.HGEReadOnly()) return;
+        window.registerWebAuthn = async () => {
+            if (!currentUserId) return;
             if (location.protocol !== 'https:' && location.hostname !== 'localhost') return Swal.fire('安全限制', '生物辨識僅支援 HTTPS 或 Localhost 環境', 'error');
             try {
                 const publicKey = { challenge: new Uint8Array(32), rp: { name: "HomeGo HR System" }, user: { id: Uint8Array.from(String(currentUserId), c => c.charCodeAt(0)), name: employeeById(currentUserId).name, displayName: employeeById(currentUserId).name }, pubKeyCredParams: [{ type: "public-key", alg: -7 }] };
                 const credential = await navigator.credentials.create({ publicKey });
                 const credentialId = bufferEncode(credential.rawId);
-                if (window.HGEReadOnly()) return;
                 await update(ref(db, employeePath(currentUserId)), { webAuthnId: credentialId });
                 Swal.fire('綁定成功', '您現在可以使用生物辨識登入', 'success');
             } catch (err) { console.error(err); Swal.fire('綁定失敗', err.message, 'error'); }
@@ -1904,35 +1794,8 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             }
         };
 
-        let leaveSubmitting = false;
-        const setLeaveSubmitting = (form, busy) => {
-            if (!form) return;
-            form.setAttribute('aria-busy', String(busy));
-            const submit = form.querySelector('button[type="submit"]');
-            if (submit) {
-                if (busy) {
-                    submit.dataset.leaveSubmitLabel = submit.innerHTML;
-                    submit.disabled = true;
-                    submit.title = '請假資料送出中，請稍候';
-                    submit.textContent = '送出中，請稍候…';
-                } else {
-                    submit.disabled = false;
-                    submit.title = '';
-                    if (submit.dataset.leaveSubmitLabel) {
-                        submit.innerHTML = submit.dataset.leaveSubmitLabel;
-                        delete submit.dataset.leaveSubmitLabel;
-                    }
-                }
-            }
-            form.querySelectorAll('input,select,textarea,button:not([type="submit"])').forEach(control => {
-                control.disabled = busy;
-            });
-        };
-        window.handleLeaveSubmit = async (e) => {
+        window.handleLeaveSubmit = (e) => {
             e.preventDefault();
-            if (leaveSubmitting) return;
-            if (window.HGEReadOnly()) return Swal.fire('董事長帳號僅供查閱與試算');
-            if (!window.HGERoleKnown()) return Swal.fire('無法確認角色', '目前無法確認員工角色，暫停送出，請回 ERP 重新登入。', 'warning');
             if(!currentUserId) return Swal.fire('錯誤', '請先登入', 'error');
             if (!isActiveEmployee(employeeById(currentUserId))) return Swal.fire('無法送出', '員工已封存，請聯絡管理員。', 'warning');
             const type = document.getElementById('leaveType').value;
@@ -1981,17 +1844,11 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                 reqData.hours = document.getElementById('timeDiffDisplay').innerText;
             }
 
-            const form = e.currentTarget || e.target;
-            leaveSubmitting = true;
-            setLeaveSubmitting(form, true);
-            try {
-                if (globalThis.W7Version?.stale) return;
-                await push(ref(db, 'requests'), reqData);
+            push(ref(db, 'requests'), reqData).then(() => {
                 e.target.reset(); 
                 document.getElementById('leaveDate').value = todayTaipei();
                 document.getElementById('leaveEndDate').value = todayTaipei();
-                if(leaveMode === 'time') window.calcTimeDiff();
-                window.updateImpactInfo();
+                if(leaveMode === 'time') document.getElementById('timeDiffDisplay').innerText = "0";
                 
                 const a = document.createElement('a');
                 a.href = lineUrl;
@@ -2001,12 +1858,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                 document.body.removeChild(a);
 
                 setTimeout(() => Swal.fire('申請已送出', '請到 LINE 選擇收件人並送出通知。', 'success'), 500);
-            } catch (error) {
-                await Swal.fire('送出未確認', '請先確認網路與假單狀態；欄位已保留，未重新送出。', 'warning');
-            } finally {
-                leaveSubmitting = false;
-                setLeaveSubmitting(form, false);
-            }
+            });
         };
 
         window.changeEmpMonth = (delta) => { currentEmpCalDate.setMonth(currentEmpCalDate.getMonth() + delta); window.renderEmployeePersonalCalendar(); };
@@ -2100,78 +1952,11 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
         };
         function downloadCSV(rows, filename) { let csvContent = "\uFEFF"; rows.forEach(row => { csvContent += row.join(",") + "\n"; }); const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' }); const link = document.createElement("a"); if (link.download !== undefined) { const url = URL.createObjectURL(blob); link.setAttribute("href", url); link.setAttribute("download", filename); link.style.visibility = 'hidden'; document.body.appendChild(link); link.click(); document.body.removeChild(link); } }
         
-        let salaryEdit, globalSalaryEdit, bulletinEdit, lastBulletin = null;
-        const saving = new Set();
-        // Compare with the values seen when editing started, even after a live refresh.
-        document.getElementById('ceoSalaryRulesPanel').addEventListener('input', () => {
-            globalSalaryEdit ??= { original: settings.salary || null };
-        });
-        for (const id of ['adminBulletinTitle','adminBulletinContent']) {
-            document.getElementById(id).addEventListener('input', () => { bulletinEdit ??= { original:lastBulletin }; });
-        }
-        const fieldsMatch = (a,b,keys) => keys.every(k => (a?.[k] ?? null) === (b?.[k] ?? null));
-        const setGlobalSalarySaving = busy => {
-            const panel = document.getElementById('ceoSalaryRulesPanel');
-            if (!panel) return;
-            panel.setAttribute('aria-busy', String(busy));
-            const button = panel.querySelector('button[onclick="saveSalarySettings()"]');
-            if (button) {
-                if (busy) {
-                    button.dataset.salarySaveLabel = button.innerHTML;
-                    button.disabled = true;
-                    button.title = '全域薪資規則儲存中，請稍候';
-                    button.textContent = '儲存中，請稍候…';
-                } else {
-                    button.disabled = false;
-                    button.title = '';
-                    if (button.dataset.salarySaveLabel) {
-                        button.innerHTML = button.dataset.salarySaveLabel;
-                        delete button.dataset.salarySaveLabel;
-                    }
-                }
-            }
-            panel.querySelectorAll('input').forEach(input => { input.disabled = busy; });
-        };
-        async function saveChecked(path, original, fields, success, done, employeeId) {
-            if (saving.has(path)) return;
-            if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限','請重新確認登入身分。','warning');
-            const keys = Object.keys(fields);
-            if (path !== 'bulletin' && keys.some(key => {
-                const raw=fields[key], n=Number(raw);
-                if (raw==='' && employeeId!==undefined) return false;
-                return raw==='' || !Number.isFinite(n) || n>Number.MAX_SAFE_INTEGER ||
-                    (key.startsWith('late') ? n<0 : n<=0) || (key==='baseSalary' && !Number.isSafeInteger(n));
-            })) return Swal.fire('薪資設定未儲存','請核對底薪、月工時、倍率與遲到設定。底薪請填正整數。','warning');
-            saving.add(path);
-            if (path === 'settings/salary') setGlobalSalarySaving(true);
-            try {
-                const target=ref(db,path);
-                const pick = row => employeeId===undefined ? row : row?.salarySettings;
-                const result=await window.HGEStability.withDeadline(()=>runTransaction(target, row=>{
-                    if (!window.HGEDeviceControl.isAdmin() || !fieldsMatch(pick(row),original,keys)) return;
-                    if (employeeId===undefined) return {...row,...fields};
-                    if (!row || String(row.id)!==String(employeeId)) return;
-                    return {...row,salarySettings:{...row.salarySettings,...fields}};
-                }),15000,'儲存');
-                if (!result.committed) return Swal.fire('資料已變更，未儲存','請重新讀取最新內容，核對後再儲存。','warning');
-                const saved=await window.HGEStability.withDeadline(()=>get(target),15000,'核對');
-                if (!fieldsMatch(pick(saved.val()),fields,keys)) throw new Error('內容與送出的資料不同。');
-                done();
-                Swal.fire(success,'','success');
-            } catch (error) {
-                Swal.fire('儲存未確認','請先重新讀取並核對內容，避免重複送出。','warning');
-            } finally {
-                saving.delete(path);
-                if (path === 'settings/salary') setGlobalSalarySaving(false);
-            }
-        }
-
         window.openSalaryModal = (empId) => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const emp = employeeById(empId); if(!emp) return;
             document.getElementById('salaryEmpId').value = empId;
             const s = emp.salarySettings || {};
-            salaryEdit = {key:String(empId), id:emp.id, original:s};
             document.getElementById('indBaseSalary').value = s.baseSalary || '';
             document.getElementById('indWorkHours').value = s.workHours || '';
             document.getElementById('indOtRate1').value = s.otRate1 || '';
@@ -2179,38 +1964,14 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             document.getElementById('salaryModal').style.display = 'flex';
         };
         window.closeSalaryModal = () => document.getElementById('salaryModal').style.display = 'none';
-        window.saveIndividualSalary = () => { if (globalThis.W7Version?.stale) return;
+        window.saveIndividualSalary = () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const id = document.getElementById('salaryEmpId').value;
             const settings = { baseSalary: document.getElementById('indBaseSalary').value, workHours: document.getElementById('indWorkHours').value, otRate1: document.getElementById('indOtRate1').value, otRate2: document.getElementById('indOtRate2').value };
-            const edit=salaryEdit;
-            if (!edit || edit.key!==id) return Swal.fire('請重新選取同仁');
-            return saveChecked(employeePath(id),edit.original,settings,'個人薪資設定已儲存',()=>{
-                if(salaryEdit===edit) closeSalaryModal();
-            },edit.id);
+            update(ref(db, `${employeePath(id)}/salarySettings`), settings).then(() => { Swal.fire('成功', '個人薪資設定已儲存', 'success'); closeSalaryModal(); }).catch(error => Swal.fire('未儲存', error.message, 'error'));
         };
-        function getSalaryConfig(empId) {
-            const ind = employeeById(empId)?.salarySettings || {}, glo = settings.salary || {};
-            const read = (key, fallback) => Number([ind[key],glo[key],fallback].find(v=>v!==''&&v!=null));
-            return { base:read('baseSalary',30000), hours:read('workHours',240),
-                r1:read('otRate1',1.34), r2:read('otRate2',1.67), latePen:Number(glo.latePenalty||0) };
-        }
-        // The two sliders count half-hours. Keep the entered decimal multipliers
-        // exact until the combined overtime amount is rounded to whole dollars.
-        function roundedOvertime(hourly,h1,h2,config) {
-            if (!Number.isSafeInteger(hourly) || ![config.r1,config.r2].every(n=>Number.isFinite(n)&&n>0)) return NaN;
-            const rates=[config.r1,config.r2].map(n=>{
-                const [raw,power='0']=String(n).split('e');
-                const [whole,fraction='']=raw.split('.');
-                return { value:BigInt(whole+fraction), places:fraction.length-Number(power) };
-            });
-            const places=Math.max(0,...rates.map(r=>r.places));
-            const scale=10n**BigInt(places);
-            const [r1,r2]=rates.map(r=>r.value*10n**BigInt(places-r.places));
-            const total=BigInt(hourly)*(BigInt(h1*2)*r1+BigInt(h2*2)*r2);
-            return Number((total+scale)/(2n*scale));
-        }
-        window.calculateOvertime = () => window.updateImpactInfo();
+        function getSalaryConfig(empId) { const emp = employeeById(empId) || {}; const ind = emp.salarySettings || {}; const glo = settings.salary || {}; return { base: parseInt(ind.baseSalary || glo.baseSalary || 30000), hours: parseInt(ind.workHours || glo.workHours || 240), r1: parseFloat(ind.otRate1 || glo.otRate1 || 1.34), r2: parseFloat(ind.otRate2 || glo.otRate2 || 1.67), latePen: parseInt(glo.latePenalty || 0) }; }
+        window.calculateOvertime = () => { if(!currentUserId) return; const config = getSalaryConfig(currentUserId); const inputSalary = parseInt(document.getElementById('monthlySalary').value); const base = inputSalary || config.base; const hourly = Math.round(base / config.hours); const h1 = parseFloat(document.getElementById('calcHours1').value); const h2 = parseFloat(document.getElementById('calcHours2').value); const ot = Math.round((h1 * hourly * config.r1) + (h2 * hourly * config.r2)); document.getElementById('calcHours1Val').innerText = h1; document.getElementById('calcHours2Val').innerText = h2; document.getElementById('calcOtTotal').innerText = ot.toLocaleString(); document.getElementById('calcDeduction').innerText = currentDeduction.toLocaleString(); document.getElementById('calcFinalTotal').innerText = (base + ot - currentDeduction).toLocaleString(); };
         window.updateSalaryFromSlider = value => {
             document.getElementById('monthlySalary').value = value;
             document.getElementById('displaySalary').textContent = Number(value || 0).toLocaleString();
@@ -2221,33 +1982,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             document.getElementById('displaySalary').textContent = Number(value || 0).toLocaleString();
             window.calculateOvertime();
         };
-         window.updateImpactInfo = () => {
-            if (!currentUserId) return;
-            window.renderLeaveRequestHint?.();
-            const field = id=>document.getElementById(id);
-            const type=field('leaveType').value, days=Number(field('leaveDays').value);
-            const config=getSalaryConfig(currentUserId), base=Number(field('monthlySalary').value);
-            const hourly=Math.round(base/config.hours);
-            const h1=Number(field('calcHours1').value), h2=Number(field('calcHours2').value);
-            const ot=roundedOvertime(hourly,h1,h2,config);
-            const full=['特休','補休','婚假'].includes(type), half=type==='病假';
-            const card=field('impactCard');
-            card.classList.remove('impact-full','impact-half','impact-none');
-            card.classList.add(full?'impact-full':half?'impact-half':'impact-none');
-            field('impactTitle').innerText=full?'全薪':half?'半薪':'無薪';
-            field('impactDesc').innerText=full?'工資照給':half?'扣除半薪':type==='遲到'&&config.latePen>0?'依設定扣款':'依工時比例扣除';
-            const deduction=Math.round(hourly*8*days*(full?0:half?0.5:1));
-            const validBase=Number.isSafeInteger(base)&&base>0;
-            const valid=validBase && [config.hours,config.r1,config.r2].every(n=>Number.isFinite(n)&&n>0)
-                && days>=0 && [ot,deduction,base+ot-deduction].every(Number.isSafeInteger);
-            field('monthlySalary').setAttribute('aria-invalid',String(!validBase));
-            field('calcHours1Val').innerText=h1;
-            field('calcHours2Val').innerText=h2;
-            field('calcOtTotal').innerText=valid?ot.toLocaleString():'—';
-            field('calcDeduction').innerText=field('impactAmount').innerText=valid?deduction.toLocaleString():'—';
-            field('calcFinalTotal').innerText=valid?(base+ot-deduction).toLocaleString():(validBase?'請核對設定':'請核對月薪');
-            currentDeduction=valid?deduction:0;
-        };
+         window.updateImpactInfo = () => { if(!currentUserId) return; if(typeof window.renderLeaveRequestHint==='function') window.renderLeaveRequestHint(); const type = document.getElementById('leaveType').value; const days = parseFloat(document.getElementById('leaveDays').value) || 0; const config = getSalaryConfig(currentUserId); const inputSalary = parseInt(document.getElementById('monthlySalary').value); const hourly = Math.round((inputSalary || config.base) / config.hours); const daily = hourly * 8; const card = document.getElementById('impactCard'); let ded = 0; card.classList.remove('impact-full','impact-half','impact-none'); if(['特休','補休','婚假'].includes(type)) { card.classList.add('impact-full'); document.getElementById('impactTitle').innerText="全薪"; document.getElementById('impactDesc').innerText="工資照給"; } else if(type==='病假') { card.classList.add('impact-half'); document.getElementById('impactTitle').innerText="半薪"; document.getElementById('impactDesc').innerText="扣除半薪"; ded = Math.round(daily * days * 0.5); } else { card.classList.add('impact-none'); document.getElementById('impactTitle').innerText="無薪"; if(type==='遲到' && config.latePen > 0) { document.getElementById('impactDesc').innerText="依設定扣款"; ded = Math.round(daily * days); } else { document.getElementById('impactDesc').innerText="依工時比例扣除"; ded = Math.round(daily * days); } } document.getElementById('impactAmount').innerText = ded.toLocaleString(); currentDeduction = ded; window.calculateOvertime(); };
 
         function renderEmployeeStats(emp) {
             document.getElementById('punchEmployeeName').textContent = (emp.name || '未填姓名');
@@ -2316,18 +2051,10 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                 return `<tr class="border-b"><td class="p-2 text-xs text-slate-500">${displayUI(displayDate)}</td><td class="p-2 font-bold text-slate-700">${r.category==='car'?'用車':displayUI(r.type)}</td><td class="p-2 text-right"><span class="px-2 py-0.5 rounded text-[10px] ${r.status==='approved'?'bg-green-100 text-green-700':'bg-orange-100 text-orange-700'}">${({approved:'已核准',pending:'待審核',voided:'已作廢'})[r.status]||'已退回'}</span></td></tr>`;
             }).join('') : '<tr><td colspan="3" class="p-4 text-center text-slate-400 text-xs">無紀錄</td></tr>';
             
-            const conf=getSalaryConfig(emp.id), input=document.getElementById('monthlySalary');
-            const source=JSON.stringify([emp.id,conf.base]);
-            if (input.dataset.source!==source) {
-                input.dataset.source=source;
-                input.value=conf.base;
-                document.getElementById('displaySalary').innerText=Number.isFinite(conf.base)?conf.base.toLocaleString():'—';
-                document.getElementById('salarySlider').value=conf.base;
-            }
-            window.updateImpactInfo();
+            const conf = getSalaryConfig(emp.id); document.getElementById('monthlySalary').value = conf.base; document.getElementById('displaySalary').innerText = conf.base.toLocaleString(); document.getElementById('salarySlider').value = conf.base;
         }
         window.triggerAvatarUpload = () => document.getElementById('avatarInput').click();
-        window.handleAvatarChange = (event) => { if (globalThis.W7Version?.stale) return; const file = event.target.files[0]; if (!file) return; let avatarToken; try { avatarToken=window.HGEDeviceControl.captureSession(); } catch(error) { return Swal.fire('未儲存',error.message,'warning'); } const avatarPath=employeePath(currentUserId); const reader = new FileReader(); reader.onload = function(e) { const img = new Image(); img.onload = async function() { try { await window.HGEDeviceControl.verifySession(avatarToken); const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d'); const MAX_WIDTH = 300; const scaleSize = MAX_WIDTH / Math.max(img.width, img.height); canvas.width = img.width * scaleSize; canvas.height = img.height * scaleSize; ctx.drawImage(img, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL('image/jpeg', 0.7); await update(ref(db, avatarPath), { avatar: dataUrl }); Swal.fire('成功', '大頭照已更新', 'success'); } catch(error) { Swal.fire('未儲存', error.message, 'error'); } }; img.src = e.target.result; }; reader.readAsDataURL(file); };
+        window.handleAvatarChange = (event) => { const file = event.target.files[0]; if (!file) return; let avatarToken; try { avatarToken=window.HGEDeviceControl.captureSession(); } catch(error) { return Swal.fire('未儲存',error.message,'warning'); } const avatarPath=employeePath(currentUserId); const reader = new FileReader(); reader.onload = function(e) { const img = new Image(); img.onload = async function() { try { await window.HGEDeviceControl.verifySession(avatarToken); const canvas = document.createElement('canvas'); const ctx = canvas.getContext('2d'); const MAX_WIDTH = 300; const scaleSize = MAX_WIDTH / Math.max(img.width, img.height); canvas.width = img.width * scaleSize; canvas.height = img.height * scaleSize; ctx.drawImage(img, 0, 0, canvas.width, canvas.height); const dataUrl = canvas.toDataURL('image/jpeg', 0.7); await update(ref(db, avatarPath), { avatar: dataUrl }); Swal.fire('成功', '大頭照已更新', 'success'); } catch(error) { Swal.fire('未儲存', error.message, 'error'); } }; img.src = e.target.result; }; reader.readAsDataURL(file); };
         function renderAdminTable() {
             const tbody = document.getElementById('adminTableBody');
             const salaryBtnVisible = true; // Current NAS admin-screen behavior; not server authorization.
@@ -2354,10 +2081,10 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
             if (!visible.length) tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">${showArchived ? '目前沒有員工資料' : '目前沒有在職員工；勾選上方可檢視已封存同仁'}</td></tr>`;
         }
         document.getElementById('showArchivedEmp').addEventListener('change', renderAdminTable);
-        window.saveSalarySettings = () => { if (globalThis.W7Version?.stale) return;
+        window.saveSalarySettings = () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const s = { baseSalary: document.getElementById('settingBaseSalary').value, workHours: document.getElementById('settingWorkHours').value, otRate1: document.getElementById('settingOtRate1').value, otRate2: document.getElementById('settingOtRate2').value, lateBuffer: document.getElementById('settingLateBuffer').value, latePenalty: document.getElementById('settingLatePenalty').value };
-            return saveChecked('settings/salary',globalSalaryEdit?globalSalaryEdit.original:settings.salary,s,'全域設定已儲存',()=>{globalSalaryEdit=null;});
+            update(ref(db, 'settings/salary'), s).then(() => Swal.fire('全域設定已儲存', '', 'success'));
         };
         function calculateTenure(d) {
             if (!dateOnly(d)) return '--';
@@ -2389,8 +2116,8 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                 );
             } catch (error) { finish({ error: error.message || '定位無法使用' }); }
         });
-        window.handlePunch = async (t) => { if (globalThis.W7Version?.stale) return;
-            if (punchBusy || window.HGEReadOnly() || !window.HGERoleKnown()) return;
+        window.handlePunch = async (t) => {
+            if (punchBusy) return;
             const emp = currentUserId && employeeById(currentUserId);
             if (!isActiveEmployee(emp)) return Swal.fire('尚未登入', '請先登入在職本人帳號；若裝置異常請聯絡管理員登記出勤。', 'warning');
             const recent = Object.values(attendance).find(a => String(a.empId) === String(emp.id) && a.type === t && Number(a.timestamp) > Date.now() - 120000);
@@ -2454,8 +2181,6 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
 
         window.handleCarSubmit = (e) => {
             e.preventDefault();
-            if (window.HGEReadOnly()) return Swal.fire('董事長帳號僅供查閱與試算');
-            if (!window.HGERoleKnown()) return Swal.fire('無法確認角色', '目前無法確認員工角色，暫停送出，請回 ERP 重新登入。', 'warning');
             if(!currentUserId) return Swal.fire('錯誤', '請先登入', 'error');
             if (!isActiveEmployee(employeeById(currentUserId))) return Swal.fire('無法送出', '員工已封存，請聯絡管理員。', 'warning');
             const date = document.getElementById('carDate').value; // YYYY-MM-DD
@@ -2481,8 +2206,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
 
             const lineUrl = `https://line.me/R/msg/text/?${encodeURIComponent(carContent)}`;
 
-            if (globalThis.W7Version?.stale) return;
-            return push(ref(db, 'requests'), {
+            push(ref(db, 'requests'), {
                 empId: currentUserId, empName: employeeById(currentUserId).name, category: 'car', type: '公務車', date: date, time: firstTime, location: allLocations.join(" | "), status: 'pending', timestamp: Date.now()
             }).then(() => {
                 e.target.reset(); document.getElementById('carDate').value = todayTaipei();
@@ -2553,7 +2277,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
          }
          const permissionNames = {car:'公務車',sick:'病假',personal:'事假'};
          const reqPermission = request => request?.category === 'car' ? 'car' : request?.category === 'leave' && request.type === '病假' ? 'sick' : request?.category === 'leave' && request.type === '事假' ? 'personal' : null;
-         const supervisorMayReview = (emp, request) => !window.HGEReadOnly(emp) && isActiveEmployee(emp) && employeeIdentityIsUnique(emp) && emp?.loginDisabled !== true && emp.hrRole === 'supervisor' &&
+         const supervisorMayReview = (emp, request) => isActiveEmployee(emp) && employeeIdentityIsUnique(emp) && emp?.loginDisabled !== true && emp.hrRole === 'supervisor' &&
              emp.approvalPermissions?.[reqPermission(request)] === true && !!employeeById(request?.empId) && employeeIdentityIsUnique(employeeById(request?.empId)) &&
              String(emp.id) !== String(request?.empId);
          const currentSupervisor = () => currentUserId ? employeeById(currentUserId) : null;
@@ -2633,7 +2357,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                  if (!enabled) input.checked=false;
              }
          };
-         window.saveSupervisorDelegation = async () => { if (globalThis.W7Version?.stale) return;
+         window.saveSupervisorDelegation = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有權限', '主管指派只允許執行長管理後台操作。', 'warning');
              const key = document.getElementById('delegationEmployeeSelect').value;
              const emp = employees[key];
@@ -2690,7 +2414,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
              const quick = document.getElementById('supervisorQuickEntry');
              const emp = currentSupervisor();
              if (!panel) return;
-             const canSee = !!currentUserId && !window.HGEReadOnly(emp) && isActiveEmployee(emp) && emp.loginDisabled !== true &&
+             const canSee = !!currentUserId && isActiveEmployee(emp) && emp.loginDisabled !== true &&
                  emp.hrRole === 'supervisor';
              const allowed = canSee ? Object.entries(permissionNames)
                  .filter(([key])=>emp.approvalPermissions?.[key] === true).map(([,name])=>name) : [];
@@ -2698,7 +2422,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                  .filter(([,req])=>req?.status === 'pending' && supervisorMayReview(emp,req)) : [];
              panel.classList.toggle('hidden', !canSee || allowed.length===0);
              quick?.classList.toggle('hidden', !canSee || allowed.length===0);
-             if(!canSee || !allowed.length) { document.getElementById('supervisorApprovalList').replaceChildren(); return; }
+             if(!canSee || !allowed.length) return;
              document.getElementById('supervisorPermissionsLabel').textContent=`目前授權：${allowed.join('、')}`;
             document.getElementById('supervisorQuickSummary').textContent=`可審核${allowed.join('、')}`;
              document.getElementById('supervisorQuickCount').textContent=String(rows.length);
@@ -2722,7 +2446,7 @@ const policy=getAnnualPolicy(employeeById(currentUserId));
                  return `<tr class="border-b"><td class="p-3 font-bold text-slate-700">${escapeUI(req.empName)}</td><td class="p-3">${escapeUI(req.category==='car'?'🚗 用車':req.type)}<div class="text-xs text-slate-500">${escapeUI(detail)}</div></td><td class="p-3 text-xs">${escapeUI(period)}<div>${escapeUI(req.time || '')}</div></td><td class="p-3 text-right whitespace-nowrap"><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'approve','admin')" class="bg-green-50 text-green-700 p-2 rounded border mr-1" title="核准"><i class="fa-solid fa-check"></i></button><button onclick="processRequest(decodeURIComponent('${keyUI(key)}'),'reject','admin')" class="bg-red-50 text-red-700 p-2 rounded border" title="退回"><i class="fa-solid fa-times"></i></button></td></tr>`;
              }).join('');
          };
-         window.processRequest = async (key, action, source='admin') => { if (globalThis.W7Version?.stale) return;
+         window.processRequest = async (key, action, source='admin') => {
              if (!['approve','reject'].includes(action)) return;
              const isCEO = source==='admin' && window.HGEDeviceControl.isAdmin();
              let managerToken=null, manager=null, actorName='執行長管理後台';
@@ -3137,7 +2861,7 @@ document.getElementById('annualJoinDate').value = emp.joinDate || '';
                      source?'已選核對依據，按下核定後仍需最後確認並通過資料庫回讀。':'還需選擇「核對依據來源」，才能正式核定。';
              }
          };
-         window.confirmLegacyAnnualReview = async () => { if (globalThis.W7Version?.stale) return;
+         window.confirmLegacyAnnualReview = async () => {
              if (!window.HGEDeviceControl?.isAdmin()) return Swal.fire('無核定權限','請先通過管理後台身分驗證。','warning');
              if (window.__hgeLegacyReviewBusy) return;
              const id=currentModalEmpId;
@@ -3268,7 +2992,7 @@ document.getElementById('annualJoinDate').value = emp.joinDate || '';
                  ? `依輸入條件，本期 ${state.period.start}～${addCalendarDays(state.period.end,-1)}；法定／工時計給 ${state.legalGrant} 天、已記錄個別加給 ${state.extraGranted} 天，合計 ${state.grant} 天；已核准請假 ${state.approvedUsed} 天。${state.pending?'需人事核對：'+state.reason:'試算餘額 '+state.remaining+' 天'}。這是預覽，不會改動原紀錄。`
                  : `尚無可計算的特休期間（${state.reason||'可能未滿六個月'}）。`;
          };
-         window.saveAnnualPolicy = async () => { if (globalThis.W7Version?.stale) return;
+         window.saveAnnualPolicy = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有權限', '須使用執行長管理後台設定人事條件。', 'warning');
              const emp = employeeById(currentModalEmpId), id = currentModalEmpId;
              if (!employeeIdentityIsUnique(emp)) return Swal.fire('假勤歸屬待核對', '員工編號缺漏或重複，請先處理員工資料。', 'warning');
@@ -3310,7 +3034,7 @@ document.getElementById('annualJoinDate').value = emp.joinDate || '';
                  Swal.fire('已更新試算條件' , '個人原始資料與修改歷程已保留。請核對受影響期別的加給、已休及期末結清後，再核定餘額。', 'success');
              } catch (error) { Swal.fire('未儲存', error.message, 'error'); }
          };
-        window.saveEmployeeJoinDate = async () => { if (globalThis.W7Version?.stale) return;
+        window.saveEmployeeJoinDate = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             if (!employeeIdentityIsUnique(employeeById(currentModalEmpId))) return Swal.fire('假勤歸屬待核對', '員工編號缺漏或重複，暫停調整與結算，請先核對原始資料。', 'warning');
             const id = currentModalEmpId, emp = employeeById(id);
@@ -3349,7 +3073,7 @@ const policy=record.annualLeavePolicy || {};
                 return '網路或 Firebase 連線未完成，不能視為已存成功；保留原頁面並重新回讀。原始訊息：'+message;
             return message;
         };
-        window.saveAllAdjustments = async () => { if (globalThis.W7Version?.stale) return;
+        window.saveAllAdjustments = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             if (!employeeIdentityIsUnique(employeeById(currentModalEmpId))) return Swal.fire('假勤歸屬待核對', '員工編號缺漏或重複，暫停調整與結算，請先核對原始資料。', 'warning');
             const id = currentModalEmpId, emp = employeeById(id);
@@ -3427,7 +3151,7 @@ const policy=record.annualLeavePolicy || {};
                 await Swal.fire('尚未完成存檔',message,'error');
             } finally { if(saveButton) saveButton.disabled=false; }
         };
-        window.saveAnnualClosure = async () => { if (globalThis.W7Version?.stale) return;
+        window.saveAnnualClosure = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             if (!employeeIdentityIsUnique(employeeById(currentModalEmpId))) return Swal.fire('假勤歸屬待核對', '員工編號缺漏或重複，暫停調整與結算，請先核對原始資料。', 'warning');
             const id = currentModalEmpId, emp = employeeById(id), start = document.getElementById('annualPeriodSelect').value;
@@ -3533,7 +3257,7 @@ const policy=record.annualLeavePolicy || {};
         };
 
         // [NEXUS MODIFIED] 假單儲存即時更新日曆
-        window.saveReqEdit = () => { if (globalThis.W7Version?.stale) return;
+        window.saveReqEdit = () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const key = document.getElementById('editReqKey').value;
             const original = requests[key];
@@ -3557,7 +3281,7 @@ const policy=record.annualLeavePolicy || {};
         };
 
         // 作廢而非刪除，保留特休／用車的原申請與異動原因。
-        window.deleteRequestRecord = async (key) => { if (globalThis.W7Version?.stale) return;
+        window.deleteRequestRecord = async (key) => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const req = requests[key];
             if(req && checkPayrollLock(req.date)) {
@@ -3597,7 +3321,7 @@ const policy=record.annualLeavePolicy || {};
             } catch (error) { Swal.fire('未作廢', error.message, 'error'); }
         };
 
-        window.unbindDevice = async (id, idx) => { if (globalThis.W7Version?.stale) return; try { const path = employeePath(id); const deviceRef = ref(db, `${path}/devices`); await runTransaction(deviceRef, value => { const next = Array.isArray(value) ? [...value] : []; next.splice(idx, 1); return next; }); Swal.fire('已撤銷裝置', '員工資料保留，請同仁重新登入。', 'success'); } catch (error) { Swal.fire('撤銷失敗', error.message, 'error'); } };
+        window.unbindDevice = async (id, idx) => { try { const path = employeePath(id); const deviceRef = ref(db, `${path}/devices`); await runTransaction(deviceRef, value => { const next = Array.isArray(value) ? [...value] : []; next.splice(idx, 1); return next; }); Swal.fire('已撤銷裝置', '員工資料保留，請同仁重新登入。', 'success'); } catch (error) { Swal.fire('撤銷失敗', error.message, 'error'); } };
         window.openArchiveEmployee = id => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const emp = employeeById(id); if (!isActiveEmployee(emp)) return;
@@ -3609,7 +3333,7 @@ const policy=record.annualLeavePolicy || {};
             document.getElementById('archiveEmployeeModal').style.display = 'flex';
         };
         window.closeArchiveEmployee = () => { document.getElementById('archiveEmployeeModal').style.display = 'none'; };
-        window.confirmArchiveEmployee = async () => { if (globalThis.W7Version?.stale) return;
+        window.confirmArchiveEmployee = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const id = document.getElementById('archiveEmpId').value;
             const terminationDate = document.getElementById('archiveTerminationDate').value;
@@ -3640,7 +3364,7 @@ const policy=record.annualLeavePolicy || {};
                 Swal.fire('已封存並顯示於名單', '資料庫已回讀確認；歷史紀錄保留，請另核對離職未休特休工資。', 'success');
             } catch (error) { Swal.fire('封存未完成', error.message, 'error'); }
         };
-        window.restoreEmployee = async id => { if (globalThis.W7Version?.stale) return;
+        window.restoreEmployee = async id => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const emp = employeeById(id); if (emp?.employmentStatus !== 'archived') return;
             const input = await Swal.fire({ title:`復職：${displayUI(emp.name)}`, text:'請輸入重新到職日期 YYYY-MM-DD；舊紀錄保留，新週年從重新到職日計算。年資如依法須合併，請先由人事核定。', input:'text', inputPlaceholder:'YYYY-MM-DD', showCancelButton:true });
@@ -3664,7 +3388,7 @@ const policy=record.annualLeavePolicy || {};
                 Swal.fire('已恢復在職', '請在公機與登入管理恢復登入並重新配發手機；另核對年資、特休及復職前紀錄。', 'success');
             } catch (error) { Swal.fire('復職未完成', error.message, 'error'); }
         };
-        window.addEmployee = async () => { if (globalThis.W7Version?.stale) return;
+        window.addEmployee = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const name = document.getElementById('newAdminName').value.trim();
             const joinDate = document.getElementById('newAdminDate').value;
@@ -3745,7 +3469,7 @@ const policy=record.annualLeavePolicy || {};
             const saved = await get(target);
             if (!saved.exists() || saved.val().status !== changes.status) throw new Error('資料庫未確認修正');
         };
-        window.saveAdminEdit = async () => { if (globalThis.W7Version?.stale) return;
+        window.saveAdminEdit = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const key = document.getElementById('editAttKey').value;
             const status = document.getElementById('editAttStatus').value;
@@ -3761,7 +3485,7 @@ const policy=record.annualLeavePolicy || {};
             } catch (error) { Swal.fire('修正未確認', error.message, 'error'); }
         };
 
-        window.deleteAttendance = async () => { if (globalThis.W7Version?.stale) return;
+        window.deleteAttendance = async () => {
              if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning');
             const key = document.getElementById('editAttKey').value;
             const reason = document.getElementById('editAttReason').value.trim();
@@ -3794,11 +3518,9 @@ const policy=record.annualLeavePolicy || {};
             }); 
         };
 
-        window.saveBulletin = () => { if (globalThis.W7Version?.stale) return;
-            const data = { title:document.getElementById('adminBulletinTitle').value, content:document.getElementById('adminBulletinContent').value, date:new Date().toLocaleDateString() };
-            return saveChecked('bulletin',bulletinEdit?bulletinEdit.original:lastBulletin,data,'公告已更新',()=>{bulletinEdit=null;});
-        };
-
+        window.saveBulletin = () => {
+             if (!window.HGEDeviceControl.isAdmin()) return Swal.fire('沒有管理權限', '請從執行長管理後台操作。', 'warning'); set(ref(db, 'bulletin'), { title: document.getElementById('adminBulletinTitle').value, content: document.getElementById('adminBulletinContent').value, date: new Date().toLocaleDateString() }); Swal.fire('公告已更新'); };
+        
         // 初始化設定今天日期
         document.getElementById('leaveDate').value = todayTaipei(); 
         document.getElementById('leaveEndDate').value = todayTaipei(); 
@@ -4453,7 +4175,7 @@ window.HGEDeviceControl = (() => {
     const accountKey = () => (window.HGEAccess && window.HGEAccess.empKey) || null;
     const accountState = key => {
         const emp = employees[key];
-        if (!emp || String(emp.id)!==String(window.HGEAccess?.empId)) return { state: 'invalid' };
+        if (!emp) return { state: 'invalid' };
         if (emp.employmentStatus === 'archived') return { state: 'archived', ownerKey: key };
         if (emp.loginDisabled === true) return { state: 'blocked', ownerKey: key };
         return { state: 'bound', ownerKey: key, employeeId: emp.id, revision: Number(emp.deviceRevision || 0) };
@@ -4493,7 +4215,6 @@ window.HGEDeviceControl = (() => {
         if(reason)message(reason);
     }
     function captureSession() {
-        if(window.HGEReadOnly())throw new Error('董事長帳號僅供查閱與試算');
         const state=snapshot();
         if(!actor||state.state!=='bound'||keyOf(currentUserId)!==state.ownerKey||actor.signature!==signature(state))throw new Error('公機使用者或登入權限已變更，請重新進入；舊操作不會改記到其他同仁');
         return {...actor};
@@ -4513,7 +4234,6 @@ window.HGEDeviceControl = (() => {
             throw new Error('伺服器已變更公機使用者或登入狀態，尚未送出這次操作');
         }
         const employee = resolved.ownerKey != null ? latest[resolved.ownerKey] : null;
-        if (window.HGEReadOnly(employee)) throw new Error('董事長帳號僅供查閱與試算');
         if (!employee || String(employee.id) !== String(token.employeeId) || employee.loginDisabled === true || employee.employmentStatus === 'archived') {
             clearSession('員工已停用或原指派異動，請重新登入並核對');
             throw new Error('伺服器員工狀態已變更，尚未完成此操作');
@@ -4539,18 +4259,14 @@ window.HGEDeviceControl = (() => {
         }
     }
     function onSnapshot() {
-        if (window.HGEReadOnly()) { admin=false; document.getElementById('btnAdm').hidden=true; }
         const state=snapshot();
         if(actor&&(state.state!=='bound'||actor.signature!==signature(state)||keyOf(currentUserId)!==state.ownerKey))clearSession('公機或員工登入已停用／改配；舊頁面已退出，歷史紀錄保留。');
         const first=initialSnapshot;initialSnapshot=false;
         render();
         // Never switch an already-open page silently to the next employee.
         if(first&&!admin&&state.state==='bound')window.loadEmployeeDashboard(state.ownerKey);
-        reflectReadOnly();
     }
     async function applyCommand(input,needsAdmin=false) {
-        if (globalThis.W7Version?.stale) throw new Error('系統已更新，請存好草稿後重新整理');
-        if(window.HGEReadOnly())throw new Error('董事長帳號僅供查閱與試算');
         if(needsAdmin&&!admin)throw new Error('請用管理員帳號登入後，再從管理後台操作');
         if(actionBusy)throw new Error('上一個裝置操作尚未完成，請稍候');
         const command={...input,admin:needsAdmin,operationId:newOperation(),at:Date.now()};
@@ -4617,15 +4333,14 @@ window.HGEDeviceControl = (() => {
         for(const name of ['handleLeaveSubmit','handleCarSubmit','handleLogSubmit']) {
             const original=window[name];let busy=false;
             window[name]=async event=>{
-                event?.preventDefault();
-                    if (globalThis.W7Version?.stale) return;if(busy)return;busy=true;
+                event?.preventDefault();if(busy)return;busy=true;
                 try {const token=captureSession();await verifySession(token);assertSession(token);return await original(event);}
                 catch(error){await Swal.fire('尚未送出',error.message,'warning');}
                 finally{busy=false;}
             };
         }
         // Preserve the old roster affordance but use stable DID, never array position.
-        window.unbindDevice=async(key,did)=>{ if (globalThis.W7Version?.stale) return;
+        window.unbindDevice=async(key,did)=>{
             try{
                 if(!admin)throw new Error('請先登入管理後台');
                 const state=engine().resolve(employees,did);
@@ -4640,7 +4355,7 @@ window.HGEDeviceControl = (() => {
         // switchView hides all sections; the management panel is nested in adminView.
         document.getElementById('hgeDevicePanel')?.classList.remove('hidden-section');
     }
-    function authorizeAdmin(){admin=window.HGEAccess?.admin===true&&!window.HGEReadOnly();lastPanelState='';}
+    function authorizeAdmin(){admin=true;lastPanelState='';}
     // Invoked inside the original employee transaction, preserving archival history.
     function archiveRecord(record,key) {
         const command={type:'blockEmployee',employeeKey:key,blocked:true,expectedEmployeeRevision:Number(record.deviceRevision||0),admin:true,operationId:newOperation(),at:Date.now()};
@@ -4648,7 +4363,7 @@ window.HGEDeviceControl = (() => {
         if(!result.ok)throw new Error(result.message);
         return result.employees[key];
     }
-    return Object.freeze({install,onSnapshot,authorizeAdmin,captureSession,assertSession,verifySession,applyCommand,archiveRecord,isAdmin:()=>admin&&!window.HGEReadOnly(),refresh:async()=>{employees=await readEmployees();window.updateEmpSelect();onSnapshot();}});
+    return Object.freeze({install,onSnapshot,authorizeAdmin,captureSession,assertSession,verifySession,applyCommand,archiveRecord,isAdmin:()=>admin,refresh:async()=>{employees=await readEmployees();window.updateEmpSelect();onSnapshot();}});
 })();
         window.HGEDeviceControl.install();
         window.__hgeModuleReady = true;
@@ -4656,7 +4371,7 @@ window.HGEDeviceControl = (() => {
         // Navigation only reflects the account gate. Administrative actions keep their own checks.
         window.HGEAuthGate.then(access => {
             const signedIn = access?.active === true;
-            const showAdmin = signedIn && access.admin === true && !window.HGEReadOnly();
+            const showAdmin = signedIn && access.admin === true;
             document.getElementById('btnAdm').hidden = !showAdmin;
             document.getElementById('btnEmp').hidden = !showAdmin;
             document.getElementById('btnHgeSignOut').hidden = !signedIn || window.HGE_DATA_MODE === 'mock';
@@ -5149,12 +4864,11 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
                 document.getElementById('employeeView').classList.add('hidden-section');
                 document.getElementById('loginSection').classList.remove('hidden-section');
             }
-            lastBulletin = data.bulletin || null;
             bulletin = data.bulletin || { title: "尚無公告", content: "", date: "" };
             settings = data.settings || {};
             taskOptions = data.settings?.taskTypes || DEFAULT_TASKS;
 
-            if (settings.salary && !globalSalaryEdit) {
+            if (settings.salary) {
                 document.getElementById('settingBaseSalary').value = settings.salary.baseSalary || 30000;
                 document.getElementById('settingWorkHours').value = settings.salary.workHours || 240;
                 document.getElementById('settingOtRate1').value = settings.salary.otRate1 || 1.34;
@@ -5255,11 +4969,10 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
         let publicSyncTimer = null;
         const lastWritten = { roster: '', board: '' };
         const schedulePublicSync = (data, scope) => {
-            if (window.HGE_DATA_MODE === 'mock' || window.HGEReadOnly()) return;
+            if (window.HGE_DATA_MODE === 'mock') return;
             clearTimeout(publicSyncTimer);
             publicSyncTimer = setTimeout(async () => {
                 try {
-                    if (window.HGEReadOnly() || (scope==='supervisor' && employees[window.HGEAccess?.empKey]?.hrRole!=='supervisor')) return;
                     const updates = {};
                     if (scope === 'admin') {
                         const roster = buildRoster(data.employees);
@@ -5269,9 +4982,7 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
                     const savedBoard = { ...(data.leaveBoard || {}) }; delete savedBoard._empty;
                     if (stableJson(board) !== stableJson(savedBoard)) updates.leaveBoard = board;
                     // Never rewrite the same content twice in one session (prevents write loops).
-                    if (globalThis.W7Version?.stale) return;
                     if (updates.roster && stableJson(updates.roster) !== lastWritten.roster) { lastWritten.roster = stableJson(updates.roster); await set(ref(db, 'roster'), updates.roster); }
-                    if (globalThis.W7Version?.stale) return;
                     if (updates.leaveBoard && stableJson(updates.leaveBoard) !== lastWritten.board) { lastWritten.board = stableJson(updates.leaveBoard); await set(ref(db, 'leaveBoard'), Object.keys(updates.leaveBoard).length ? updates.leaveBoard : { _empty: true }); }
                 } catch (error) { console.warn('public roster/board sync skipped', error); }
             }, 3000);
@@ -5282,22 +4993,13 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
             const empKey = access.empKey, empId = access.empId;
             const state = { own: null, roster: {}, myAtt: {}, myReq: {}, board: {}, allReq: null, allEmp: null, bulletin: null, settings: {}, rosterRaw: {}, boardRaw: {} };
             const pending = new Set(['own', 'roster', 'att', 'req', 'board', 'bulletin', 'settings']);
-            let supervisorListening = false, personalListening = false;
-            let supervisorEpoch = 0;
-            const supervisorSubscriptions = [], personalSubscriptions = [];
-            const stopSupervisor = () => {
-                supervisorEpoch++;
-                supervisorListening=false;
-                for (const [query,fn] of supervisorSubscriptions.splice(0)) query.off?.('value',fn);
-                pending.delete('allReq'); pending.delete('allEmp');
-                state.allReq=state.allEmp=null;
-            };
+            let supervisorListening = false;
             const fail = error => {
                 window.HGEReadiness.snapshotError();
                 setSystemBadges({ modeText: '讀取失敗', modeClass: 'status-pill-warn', dataText: '無法讀取資料，請重新整理', dataClass: 'status-pill-warn' });
             };
             const compose = () => {
-                if (pending.size || !state.own) return;
+                if (pending.size) return;
                 const employeesOut = { ...(state.allEmp || state.roster) };
                 if (state.own) employeesOut[empKey] = state.own;
                 let requestsOut;
@@ -5310,67 +5012,27 @@ const budget22=(function mountBudgetEntry(auth,ready,people){
                 applyRootData({ employees: employeesOut, requests: requestsOut, attendance: state.myAtt, bulletin: state.bulletin || undefined, settings: state.settings || {} }, 'stream');
                 if (state.allReq) schedulePublicSync({ requests: state.allReq, leaveBoard: state.boardRaw }, 'supervisor');
             };
-            const listen = (name, query, apply, supervisor=false) => {
-                const epoch=supervisorEpoch;
-                const callback=snap=>{
-                    if (supervisor && epoch!==supervisorEpoch) return;
-                    apply(snap.val()); pending.delete(name); compose();
-                };
-                if (supervisor) supervisorSubscriptions.push([query,callback]);
-                else if (name!=='own') personalSubscriptions.push([query,callback]);
-                query.on('value',callback,error=>{
-                    if (supervisor && epoch!==supervisorEpoch) return;
-                    if (supervisor || name==='own') {
-                        stopSupervisor();
-                        if (name==='own') stopPersonal();
-                        else compose();
-                    }
-                    fail(error);
-                });
-            };
-            const stopPersonal = () => {
-                stopSupervisor();
-                for (const [query,fn] of personalSubscriptions.splice(0)) query.off?.('value',fn);
-                personalListening=false;
-                state.own=null;
-                for (const key of ['roster','att','req','board','bulletin','settings']) pending.add(key);
-                applyRootData({},'stream');
-            };
+            const listen = (name, query, apply) => query.on('value', snap => { apply(snap.val()); pending.delete(name); compose(); }, fail);
             listen('own', db.ref('employees/' + empKey), v => {
-                if (!v || String(v.id)!==String(empId) || v.employmentStatus==='archived' ||
-                    v.loginDisabled===true || v.archived===true || v.isActive===false) {
-                    stopPersonal(); fail(); return;
-                }
                 state.own = v;
-                if (!personalListening) {
-                    personalListening=true;
-                    listen('roster', db.ref('roster'), v => { state.rosterRaw = v || {}; state.roster = v || {}; });
-                    listen('att', db.ref('attendance').orderByChild('empId').equalTo(empId), v => { state.myAtt = v || {}; });
-                    listen('req', db.ref('requests').orderByChild('empId').equalTo(empId), v => { state.myReq = v || {}; });
-                    listen('board', db.ref('leaveBoard'), v => { state.boardRaw = v || {}; state.board = v || {}; });
-                    listen('bulletin', db.ref('bulletin'), v => { state.bulletin = v; });
-                    listen('settings', db.ref('settings'), v => { state.settings = v || {}; });
-                }
-                if (v.hrRole!=='supervisor' || window.HGEReadOnly?.(v)) {
-                    if (supervisorListening) stopSupervisor();
-                    return;
-                }
-                if (!supervisorListening) {
+                if (!supervisorListening && v && v.hrRole === 'supervisor' && v.loginDisabled !== true) {
                     supervisorListening = true;
                     pending.add('allReq'); pending.add('allEmp');
-                    listen('allReq', db.ref('requests'), x => { state.allReq = x || {}; }, true);
-                    listen('allEmp', db.ref('employees'), x => { state.allEmp = x || {}; }, true);
+                    listen('allReq', db.ref('requests'), x => { state.allReq = x || {}; });
+                    listen('allEmp', db.ref('employees'), x => { state.allEmp = x || {}; });
                 }
             });
-
+            listen('roster', db.ref('roster'), v => { state.rosterRaw = v || {}; state.roster = v || {}; });
+            listen('att', db.ref('attendance').orderByChild('empId').equalTo(empId), v => { state.myAtt = v || {}; });
+            listen('req', db.ref('requests').orderByChild('empId').equalTo(empId), v => { state.myReq = v || {}; });
+            listen('board', db.ref('leaveBoard'), v => { state.boardRaw = v || {}; state.board = v || {}; });
+            listen('bulletin', db.ref('bulletin'), v => { state.bulletin = v; });
+            listen('settings', db.ref('settings'), v => { state.settings = v || {}; });
         };
 
         // Start reading data only after the account is signed in and confirmed.
         window.HGEAuthGate.then(access => {
-            const fullAccess = window.HGE_DATA_MODE === 'mock' || (access?.admin===true && !window.HGEReadOnly?.());
-            if (!fullAccess && (!access?.empKey || !String(access.empId??'').trim())) {
-                window.HGEReadiness.snapshotError(); return;
-            }
+            const fullAccess = window.HGE_DATA_MODE === 'mock' || !access || access.admin === true || !access.empKey;
             if (!fullAccess) { startScopedSync(access); return; }
             bootstrapRootData('initial').catch(() => {});
             onValue(ref(db), (snapshot) => {
